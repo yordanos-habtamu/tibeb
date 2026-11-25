@@ -1,0 +1,95 @@
+package config
+
+import (
+	"os"
+	"strings"
+
+	"github.com/joho/godotenv"
+)
+
+type Config struct {
+	Port               string
+	Env                string
+	DatabaseURL        string
+	JWTSecret          string
+	FrontendURL        string
+	BackendURL         string
+	AdminUsernames     map[string]bool
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURL  string
+	R2Endpoint         string
+	R2AccessKeyID      string
+	R2SecretAccessKey  string
+	R2Bucket           string
+	R2PublicURL        string
+	ResendAPIKey       string
+	EmailFrom          string
+	CookieSecure       bool
+	CookieSameSite     string
+	UploadDir          string
+}
+
+func Load() *Config {
+	_ = godotenv.Load()
+
+	adminMap := make(map[string]bool)
+	rawAdmins := os.Getenv("ADMIN_USERNAMES")
+	if rawAdmins == "" {
+		rawAdmins = os.Getenv("ADMIN_USERNAME")
+	}
+	for _, u := range strings.Split(rawAdmins, ",") {
+		trimmed := strings.ToLower(strings.TrimSpace(u))
+		if trimmed != "" {
+			adminMap[trimmed] = true
+		}
+	}
+
+	env := getEnv("APP_ENV", "development")
+	cookieSecure := strings.ToLower(getEnv("COOKIE_SECURE", "")) == "true" || env == "production"
+	cookieSameSite := getEnv("COOKIE_SAMESITE", "lax")
+
+	backendURL := strings.TrimRight(getEnv("BACKEND_URL", "http://localhost:8080"), "/")
+	googleRedirect := getEnv("GOOGLE_REDIRECT_URL", backendURL+"/api/v1/auth/google/callback")
+
+	return &Config{
+		Port:               getEnv("PORT", "8080"),
+		Env:                env,
+		DatabaseURL:        getEnv("DATABASE_URL", "postgres://creed47@localhost:5433/tibeb?sslmode=disable"),
+		JWTSecret:          getEnv("JWT_SECRET", "tibeb-dev-secret-change-me-in-production-32bytes"),
+		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:3000"), "/"),
+		BackendURL:         backendURL,
+		AdminUsernames:     adminMap,
+		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
+		GoogleRedirectURL:  googleRedirect,
+		R2Endpoint:         os.Getenv("R2_ENDPOINT"),
+		R2AccessKeyID:      os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:  os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2Bucket:           os.Getenv("R2_BUCKET"),
+		R2PublicURL:        strings.TrimRight(os.Getenv("R2_PUBLIC_URL"), "/"),
+		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
+		EmailFrom:          getEnv("EMAIL_FROM", "Tibeb <hello@tibeb.app>"),
+		CookieSecure:       cookieSecure,
+		CookieSameSite:     cookieSameSite,
+		UploadDir:          getEnv("UPLOAD_DIR", "./uploads"),
+	}
+}
+
+func (c *Config) IsAdminUsername(username string) bool {
+	if username == "" {
+		return false
+	}
+	return c.AdminUsernames[strings.ToLower(strings.TrimSpace(username))]
+}
+
+func (c *Config) HasR2() bool {
+	return c.R2Endpoint != "" && c.R2AccessKeyID != "" && c.R2SecretAccessKey != "" && c.R2Bucket != ""
+}
+
+func getEnv(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}

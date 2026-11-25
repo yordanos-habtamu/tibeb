@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+:root {
+  --parchment: #F6F0E4;
+  --paper: #FBF8F1;
+  --sand: #E8DEC9;
+  --ink: #1E1914;
+  --ink-muted: #5C5349;
+  --clay: #B55029;
+  --clay-dark: #983F1D;
+  --indigo: #252E5B;
+  --indigo-dark: #1B2246;
+  --plum: #6D3354;
+  --border: #2C251E;
+  --border-soft: rgba(44, 37, 30, 0.22);
+}
+
+@theme inline {
+  --color-parchment: var(--parchment);
+  --color-paper: var(--paper);
+  --color-sand: var(--sand);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-clay: var(--clay);
+  --color-clay-dark: var(--clay-dark);
+  --color-indigo: var(--indigo);
+  --color-indigo-dark: var(--indigo-dark);
+  --color-plum: var(--plum);
+  --font-serif-display: var(--font-fraunces), Georgia, serif;
+  --font-serif-body: var(--font-newsreader), Georgia, serif;
+  --font-sans: var(--font-jakarta), var(--font-ethiopic), system-ui, sans-serif;
+}
+
+html {
+  background-color: var(--parchment);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--parchment);
+  color: var(--ink);
+  font-family: var(--font-jakarta), var(--font-ethiopic), system-ui, sans-serif;
+  min-height: 100dvh;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(181, 80, 41, 0.055), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(37, 46, 91, 0.045), transparent 40%);
+}
+
+.font-display {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-variation-settings: "SOFT" 45, "WONK" 0;
+}
+
+.font-reading {
+  font-family: var(--font-newsreader), Georgia, serif;
+}
+
+.font-ethiopic {
+  font-family: var(--font-ethiopic), serif;
+}
+
+/* Signature tactile editorial card with subtle warm glow */
+.tibeb-card {
+  background: var(--paper);
+  border: 1.25px solid rgba(30, 25, 20, 0.58);
+  border-radius: 14px;
+  box-shadow: 0 2px 14px rgba(30, 25, 20, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.tibeb-card-interactive:hover {
+  border-color: var(--ink);
+  box-shadow: 0 8px 26px rgba(181, 80, 41, 0.08), 0 2px 8px rgba(30, 25, 20, 0.06);
+  transform: translateY(-1px);
+}
+
+/* Touch-friendly editorial buttons (min 44px height for mobile PWA ergonomics) */
+.btn-clay {
+  background: var(--clay);
+  color: #FFFDF9;
+  border: 1.25px solid var(--clay);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+  box-shadow: 0 2px 10px rgba(181, 80, 41, 0.22);
+}
+.btn-clay:hover {
+  background: var(--clay-dark);
+  border-color: var(--clay-dark);
+  box-shadow: 0 4px 16px rgba(181, 80, 41, 0.3);
+}
+.btn-clay:active {
+  transform: scale(0.985);
+}
+.btn-clay:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-ink {
+  background: var(--ink);
+  color: #FAF6EE;
+  border: 1.25px solid var(--ink);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 150ms ease, transform 120ms ease;
+}
+.btn-ink:hover {
+  background: #332B23;
+}
+.btn-ink:active {
+  transform: scale(0.985);
+}
+
+.btn-outline {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1.25px solid rgba(30, 25, 20, 0.65);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+.btn-outline:hover {
+  background: #F1E8D7;
+  border-color: var(--ink);
+}
+.btn-outline:active {
+  transform: scale(0.985);
+}
+
+.tibeb-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.25px solid rgba(30, 25, 20, 0.45);
+  background: #FFFDF9;
+  color: var(--ink);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.tibeb-input:focus {
+  border-color: var(--clay);
+  box-shadow: 0 0 0 3px rgba(181, 80, 41, 0.14);
+}
+
+/* Editorial long-form reading & TipTap prose */
+.tibeb-prose {
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 1.1875rem;
+  line-height: 1.78;
+  color: var(--ink);
+}
+.tibeb-prose h1,
+.tibeb-prose h2,
+.tibeb-prose h3 {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+  margin-top: 1.75em;
+  margin-bottom: 0.6em;
+}
+.tibeb-prose h2 {
+  font-size: 1.65rem;
+}
+.tibeb-prose h3 {
+  font-size: 1.32rem;
+}
+.tibeb-prose p {
+  margin-bottom: 1.15em;
+}
+.tibeb-prose blockquote {
+  border-left: 3.5px solid var(--clay);
+  padding: 0.4rem 0 0.4rem 1.25rem;
+  margin: 1.5rem 0;
+  font-style: italic;
+  color: #41382F;
+  background: rgba(181, 80, 41, 0.045);
+  border-radius: 0 8px 8px 0;
+}
+.tibeb-prose pre {
+  background: #EFE7D6;
+  border: 1px solid rgba(30, 25, 20, 0.18);
+  border-radius: 10px;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  margin: 1.4rem 0;
+}
+.tibeb-prose ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 1.15em;
+}
+.tibeb-prose ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 1.15em;
+}
+.tibeb-prose img {
+  border-radius: 12px;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem auto;
+  border: 1px solid rgba(30, 25, 20, 0.16);
+}
+.ProseMirror:focus {
+  outline: none;
+}
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #8A7E70;
+  pointer-events: none;
+  height: 0;
+}
+
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

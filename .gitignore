@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+.next/
+out/
+
+# Go binaries & uploads
+backend/tibeb-api
+backend/uploads/
+
+# Environment files
+.env
+.env.local
+backend/.env
+frontend/.env.local
+
+# OS
+.DS_Store

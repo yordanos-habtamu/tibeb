@@ -1,0 +1,373 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
+)
+
+const (
+	RoleReader  = "reader"
+	RoleWriter  = "writer"
+	RoleCurator = "curator"
+	RoleAdmin   = "admin"
+)
+
+type User struct {
+	ID                  uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	Username            string     `gorm:"size:64;uniqueIndex;not null" json:"username"`
+	Email               string     `gorm:"size:255;uniqueIndex;not null" json:"email"`
+	PasswordHash        *string    `gorm:"type:text" json:"-"`
+	DisplayName         string     `gorm:"size:120;not null" json:"display_name"`
+	Bio                 string     `gorm:"type:text;default:''" json:"bio"`
+	AvatarURL           string     `gorm:"type:text;default:''" json:"avatar_url"`
+	EmailVerifiedAt     *time.Time `json:"email_verified_at"`
+	OnboardingCompleted bool       `gorm:"default:false;not null" json:"onboarding_completed"`
+	DefaultTemplateID   *uuid.UUID `gorm:"type:uuid" json:"default_template_id"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+
+	Roles  []UserRole  `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
+	Topics []UserTopic `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (u *User) BeforeCreate(tx *gorm.DB) error {
+	if u.ID == uuid.Nil {
+		u.ID = uuid.New()
+	}
+	return nil
+}
+
+type UserRole struct {
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	Role      string    `gorm:"size:32;primaryKey" json:"role"`
+	GrantedAt time.Time `gorm:"autoCreateTime" json:"granted_at"`
+}
+
+type OAuthAccount struct {
+	ID             uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID         uuid.UUID `gorm:"type:uuid;index;not null" json:"user_id"`
+	Provider       string    `gorm:"size:32;uniqueIndex:idx_oauth_provider_uid;not null" json:"provider"`
+	ProviderUserID string    `gorm:"size:255;uniqueIndex:idx_oauth_provider_uid;not null" json:"provider_user_id"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+func (o *OAuthAccount) BeforeCreate(tx *gorm.DB) error {
+	if o.ID == uuid.Nil {
+		o.ID = uuid.New()
+	}
+	return nil
+}
+
+type Session struct {
+	ID               uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID           uuid.UUID  `gorm:"type:uuid;index;not null" json:"user_id"`
+	FamilyID         uuid.UUID  `gorm:"type:uuid;index;not null" json:"family_id"`
+	RefreshTokenHash string     `gorm:"size:128;uniqueIndex;not null" json:"-"`
+	UserAgent        string     `gorm:"size:512;default:''" json:"user_agent"`
+	IPAddress        string     `gorm:"size:64;default:''" json:"ip_address"`
+	ExpiresAt        time.Time  `gorm:"not null" json:"expires_at"`
+	RevokedAt        *time.Time `json:"revoked_at"`
+	LastActiveAt     time.Time  `gorm:"autoUpdateTime" json:"last_active_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+}
+
+func (s *Session) BeforeCreate(tx *gorm.DB) error {
+	if s.ID == uuid.Nil {
+		s.ID = uuid.New()
+	}
+	if s.FamilyID == uuid.Nil {
+		s.FamilyID = uuid.New()
+	}
+	return nil
+}
+
+type VerificationToken struct {
+	ID        uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID    uuid.UUID  `gorm:"type:uuid;index;not null" json:"user_id"`
+	Purpose   string     `gorm:"size:32;index;not null" json:"purpose"` // "verify_email" | "reset_password"
+	TokenHash string     `gorm:"size:128;index;not null" json:"-"`
+	ExpiresAt time.Time  `gorm:"not null" json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+func (v *VerificationToken) BeforeCreate(tx *gorm.DB) error {
+	if v.ID == uuid.Nil {
+		v.ID = uuid.New()
+	}
+	return nil
+}
+
+type Topic struct {
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	Slug        string    `gorm:"size:64;uniqueIndex;not null" json:"slug"`
+	Name        string    `gorm:"size:80;not null" json:"name"`
+	Description string    `gorm:"type:text;default:''" json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (t *Topic) BeforeCreate(tx *gorm.DB) error {
+	if t.ID == uuid.Nil {
+		t.ID = uuid.New()
+	}
+	return nil
+}
+
+type UserTopic struct {
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	TopicID   uuid.UUID `gorm:"type:uuid;primaryKey" json:"topic_id"`
+	Topic     Topic     `gorm:"foreignKey:TopicID" json:"topic"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Follow struct {
+	FollowerID  uuid.UUID `gorm:"type:uuid;primaryKey" json:"follower_id"`
+	FollowingID uuid.UUID `gorm:"type:uuid;primaryKey" json:"following_id"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type Article struct {
+	ID                uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
+	AuthorID          uuid.UUID      `gorm:"type:uuid;index;not null" json:"author_id"`
+	Author            User           `gorm:"foreignKey:AuthorID" json:"author"`
+	Slug              string         `gorm:"size:220;uniqueIndex;not null" json:"slug"`
+	Title             string         `gorm:"size:280;not null" json:"title"`
+	Subtitle          string         `gorm:"size:400;default:''" json:"subtitle"`
+	Category          string         `gorm:"size:64;default:'ESSAY'" json:"category"`
+	CoverImageURL     string         `gorm:"type:text;default:''" json:"cover_image_url"`
+	ContentJSON       datatypes.JSON `gorm:"type:jsonb;not null" json:"content_json"`
+	ContentHTML       string         `gorm:"type:text;default:''" json:"content_html"`
+	Excerpt           string         `gorm:"type:text;default:''" json:"excerpt"`
+	ReadingTimeMins   int            `gorm:"default:1;not null" json:"reading_time_mins"`
+	Status            string         `gorm:"size:24;index;default:'draft';not null" json:"status"` // draft | scheduled | published | archived
+	Audience          string         `gorm:"size:24;default:'free';not null" json:"audience"`      // free | circle
+	DefaultTemplateID *uuid.UUID     `gorm:"type:uuid" json:"default_template_id"`
+	CircleID          *uuid.UUID     `gorm:"type:uuid;index" json:"circle_id"`
+	ReactionsCount    int            `gorm:"default:0;not null" json:"reactions_count"`
+	PDFDownloadsCount int            `gorm:"default:0;not null" json:"pdf_downloads_count"`
+	ViewsCount        int            `gorm:"default:0;not null" json:"views_count"`
+	ScheduledAt       *time.Time     `gorm:"index" json:"scheduled_at"`
+	PublishedAt       *time.Time     `gorm:"index" json:"published_at"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+
+	Topics []Topic `gorm:"many2many:article_topics;" json:"topics"`
+}
+
+func (a *Article) BeforeCreate(tx *gorm.DB) error {
+	if a.ID == uuid.Nil {
+		a.ID = uuid.New()
+	}
+	return nil
+}
+
+type Highlight struct {
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID       uuid.UUID `gorm:"type:uuid;index;not null" json:"user_id"`
+	ArticleID    uuid.UUID `gorm:"type:uuid;index;not null" json:"article_id"`
+	SelectedText string    `gorm:"type:text;not null" json:"selected_text"`
+	Note         string    `gorm:"type:text;default:''" json:"note"`
+	Color        string    `gorm:"size:24;default:'clay'" json:"color"`
+	IsPublic     bool      `gorm:"default:false;not null" json:"is_public"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+func (h *Highlight) BeforeCreate(tx *gorm.DB) error {
+	if h.ID == uuid.Nil {
+		h.ID = uuid.New()
+	}
+	return nil
+}
+
+type Bookmark struct {
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	ArticleID uuid.UUID `gorm:"type:uuid;primaryKey" json:"article_id"`
+	Article   Article   `gorm:"foreignKey:ArticleID" json:"article"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type Reaction struct {
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	ArticleID uuid.UUID `gorm:"type:uuid;primaryKey" json:"article_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Circles group community channels (like Hanna's Table -> #welcome, #discussion, #writing-prompts)
+type Circle struct {
+	ID           uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	Slug         string    `gorm:"size:100;uniqueIndex;not null" json:"slug"`
+	Name         string    `gorm:"size:120;not null" json:"name"`
+	Initials     string    `gorm:"size:4;not null" json:"initials"`
+	AccentColor  string    `gorm:"size:16;default:'#B55029'" json:"accent_color"`
+	Description  string    `gorm:"type:text;default:''" json:"description"`
+	TopicID      *uuid.UUID `gorm:"type:uuid;index" json:"topic_id"`
+	CreatedBy    uuid.UUID `gorm:"type:uuid;index;not null" json:"created_by"`
+	Creator      User      `gorm:"foreignKey:CreatedBy" json:"creator"`
+	MembersCount int       `gorm:"default:1;not null" json:"members_count"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+
+	Channels []Channel `gorm:"foreignKey:CircleID;constraint:OnDelete:CASCADE" json:"channels"`
+}
+
+func (c *Circle) BeforeCreate(tx *gorm.DB) error {
+	if c.ID == uuid.Nil {
+		c.ID = uuid.New()
+	}
+	return nil
+}
+
+type CircleMember struct {
+	CircleID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"circle_id"`
+	UserID      uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	CircleRole  string    `gorm:"size:24;default:'member';not null" json:"circle_role"` // owner | moderator | member
+	JoinedAt    time.Time `gorm:"autoCreateTime" json:"joined_at"`
+}
+
+type Channel struct {
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	CircleID    uuid.UUID `gorm:"type:uuid;uniqueIndex:idx_circle_channel_slug;not null" json:"circle_id"`
+	Slug        string    `gorm:"size:80;uniqueIndex:idx_circle_channel_slug;not null" json:"slug"`
+	Name        string    `gorm:"size:80;not null" json:"name"`
+	Description string    `gorm:"type:text;default:''" json:"description"`
+	Position    int       `gorm:"default:0;not null" json:"position"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func (ch *Channel) BeforeCreate(tx *gorm.DB) error {
+	if ch.ID == uuid.Nil {
+		ch.ID = uuid.New()
+	}
+	return nil
+}
+
+type DiscussionThread struct {
+	ID              uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	ChannelID       uuid.UUID  `gorm:"type:uuid;index;not null" json:"channel_id"`
+	AuthorID        uuid.UUID  `gorm:"type:uuid;index;not null" json:"author_id"`
+	Author          User       `gorm:"foreignKey:AuthorID" json:"author"`
+	LinkedArticleID *uuid.UUID `gorm:"type:uuid" json:"linked_article_id"`
+	LinkedArticle   *Article   `gorm:"foreignKey:LinkedArticleID" json:"linked_article,omitempty"`
+	Title           string     `gorm:"size:240;not null" json:"title"`
+	Body            string     `gorm:"type:text;not null" json:"body"`
+	IsPinned        bool       `gorm:"default:false;not null" json:"is_pinned"`
+	IsLocked        bool       `gorm:"default:false;not null" json:"is_locked"`
+	UpvotesCount    int        `gorm:"default:0;not null" json:"upvotes_count"`
+	RepliesCount    int        `gorm:"default:0;not null" json:"replies_count"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+func (dt *DiscussionThread) BeforeCreate(tx *gorm.DB) error {
+	if dt.ID == uuid.Nil {
+		dt.ID = uuid.New()
+	}
+	return nil
+}
+
+type ThreadUpvote struct {
+	UserID   uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	ThreadID uuid.UUID `gorm:"type:uuid;primaryKey" json:"thread_id"`
+}
+
+type Comment struct {
+	ID           uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	AuthorID     uuid.UUID  `gorm:"type:uuid;index;not null" json:"author_id"`
+	Author       User       `gorm:"foreignKey:AuthorID" json:"author"`
+	ArticleID    *uuid.UUID `gorm:"type:uuid;index" json:"article_id"`
+	ThreadID     *uuid.UUID `gorm:"type:uuid;index" json:"thread_id"`
+	ParentID     *uuid.UUID `gorm:"type:uuid;index" json:"parent_id"`
+	Depth        int        `gorm:"default:0;not null" json:"depth"`
+	Body         string     `gorm:"type:text;not null" json:"body"`
+	UpvotesCount int        `gorm:"default:0;not null" json:"upvotes_count"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at"`
+}
+
+func (c *Comment) BeforeCreate(tx *gorm.DB) error {
+	if c.ID == uuid.Nil {
+		c.ID = uuid.New()
+	}
+	return nil
+}
+
+type CommentUpvote struct {
+	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"user_id"`
+	CommentID uuid.UUID `gorm:"type:uuid;primaryKey" json:"comment_id"`
+}
+
+type CuratedCollection struct {
+	ID            uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	CuratorID     uuid.UUID `gorm:"type:uuid;index;not null" json:"curator_id"`
+	Curator       User      `gorm:"foreignKey:CuratorID" json:"curator"`
+	Slug          string    `gorm:"size:140;uniqueIndex;not null" json:"slug"`
+	Title         string    `gorm:"size:180;not null" json:"title"`
+	Description   string    `gorm:"type:text;default:''" json:"description"`
+	CoverImageURL string    `gorm:"type:text;default:''" json:"cover_image_url"`
+	IsPublic      bool      `gorm:"default:true;not null" json:"is_public"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+
+	Items []CollectionItem `gorm:"foreignKey:CollectionID;constraint:OnDelete:CASCADE" json:"items"`
+}
+
+func (cc *CuratedCollection) BeforeCreate(tx *gorm.DB) error {
+	if cc.ID == uuid.Nil {
+		cc.ID = uuid.New()
+	}
+	return nil
+}
+
+type CollectionItem struct {
+	CollectionID uuid.UUID `gorm:"type:uuid;primaryKey" json:"collection_id"`
+	ArticleID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"article_id"`
+	Article      Article   `gorm:"foreignKey:ArticleID" json:"article"`
+	Position     int       `gorm:"default:0;not null" json:"position"`
+	CuratorNote  string    `gorm:"type:text;default:''" json:"curator_note"`
+	AddedAt      time.Time `gorm:"autoCreateTime" json:"added_at"`
+}
+
+type PDFTemplate struct {
+	ID             uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
+	OwnerID        *uuid.UUID     `gorm:"type:uuid;index" json:"owner_id"`
+	Owner          *User          `gorm:"foreignKey:OwnerID" json:"owner,omitempty"`
+	Name           string         `gorm:"size:120;not null" json:"name"`
+	Slug           string         `gorm:"size:120;index;not null" json:"slug"`
+	Description    string         `gorm:"type:text;default:''" json:"description"`
+	IsSystemPreset bool           `gorm:"default:false;not null" json:"is_system_preset"`
+	IsPublic       bool           `gorm:"default:false;not null" json:"is_public"`
+	ConfigJSON     datatypes.JSON `gorm:"type:jsonb;not null" json:"config_json"`
+	UsageCount     int            `gorm:"default:0;not null" json:"usage_count"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
+func (pt *PDFTemplate) BeforeCreate(tx *gorm.DB) error {
+	if pt.ID == uuid.Nil {
+		pt.ID = uuid.New()
+	}
+	return nil
+}
+
+type NewsletterExport struct {
+	ID               uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
+	UserID           uuid.UUID      `gorm:"type:uuid;index;not null" json:"user_id"`
+	TemplateID       *uuid.UUID     `gorm:"type:uuid" json:"template_id"`
+	TemplateName     string         `gorm:"size:120;default:'Manuscript'" json:"template_name"`
+	Title            string         `gorm:"size:240;not null" json:"title"`
+	ArticleIDsJSON   datatypes.JSON `gorm:"type:jsonb;not null" json:"article_ids"`
+	TemplateSnapshot datatypes.JSON `gorm:"type:jsonb;not null" json:"template_snapshot"`
+	FileSizeBytes    int            `gorm:"default:0;not null" json:"file_size_bytes"`
+	CreatedAt        time.Time      `json:"created_at"`
+}
+
+func (ne *NewsletterExport) BeforeCreate(tx *gorm.DB) error {
+	if ne.ID == uuid.Nil {
+		ne.ID = uuid.New()
+	}
+	return nil
+}
