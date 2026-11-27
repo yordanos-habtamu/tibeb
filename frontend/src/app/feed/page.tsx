@@ -9,7 +9,10 @@ import {
   Download,
   FileText,
   Layers,
+  Lock,
+  Shield,
   Sparkles,
+  Star,
   Users,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -124,9 +127,41 @@ function FeedInner() {
     );
   };
 
+  const toggleBoost = async (art: ArticleCardDTO) => {
+    if (!user?.is_admin) return;
+    const next = !art.is_featured;
+    await apiFetch(`/admin/articles/${art.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_featured: next }),
+    });
+    setArticles((prev) =>
+      prev.map((a) => (a.id === art.id ? { ...a, is_featured: next } : a))
+    );
+  };
+
   return (
     <AppShell onSearch={(q) => setSearchQ(q)}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        {/* Immediate Admin Command Bar when signed in as platform admin */}
+        {user?.is_admin && (
+          <div className="mb-6 rounded-2xl bg-[#1C1713] text-[#FAF6EE] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border border-[#B55029]/40">
+            <div className="flex items-center gap-2.5 text-sm">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#B55029] text-white text-[11px] font-bold uppercase tracking-wider">
+                <Shield className="w-3.5 h-3.5" />
+                Admin Mode
+              </span>
+              <span className="text-[#D4CBC0] text-xs sm:text-sm">
+                View platform metrics, writer earnings, paid subscriptions &amp; boost stories.
+              </span>
+            </div>
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FAF6EE] text-[#1E1914] text-xs sm:text-sm font-bold hover:bg-[#EFE7D6] transition"
+            >
+              Open Admin Command Center →
+            </Link>
+          </div>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left / Center Feed Column */}
           <div className="lg:col-span-8">
@@ -302,7 +337,7 @@ function FeedInner() {
                 {articles.map((art) => (
                   <article key={art.id} className="tibeb-card tibeb-card-interactive p-5 sm:p-6">
                     <div className="flex items-center justify-between gap-2 text-xs sm:text-sm text-[#5C5349] mb-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <Link
                           href={`/u/${art.author.username}`}
                           className="font-semibold text-[#1E1914] hover:text-[#B55029] truncate"
@@ -315,7 +350,34 @@ function FeedInner() {
                         </span>
                         <span>·</span>
                         <span>{art.reading_time_mins} min</span>
+                        {art.is_featured && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#B55029]/12 text-[#B55029] text-[11px] font-bold">
+                            <Star className="w-3 h-3 fill-current" />
+                            Staff Pick
+                          </span>
+                        )}
+                        {art.audience === "paid" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#252E5B]/12 text-[#252E5B] text-[11px] font-bold">
+                            <Lock className="w-3 h-3" />
+                            Paid
+                          </span>
+                        )}
                       </div>
+                      {user?.is_admin && (
+                        <button
+                          type="button"
+                          onClick={() => toggleBoost(art)}
+                          className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                            art.is_featured
+                              ? "bg-[#B55029] text-white border-[#B55029]"
+                              : "bg-[#FBF8F1] text-[#1E1914] border-[#1E1914]/30 hover:border-[#B55029]"
+                          }`}
+                          title="Admin: Toggle Medium-style Staff Pick Boost"
+                        >
+                          <Star className={`w-3 h-3 ${art.is_featured ? "fill-current" : ""}`} />
+                          {art.is_featured ? "Boosted" : "Boost"}
+                        </button>
+                      )}
                     </div>
 
                     <Link href={`/articles/${art.slug}`} className="block group">

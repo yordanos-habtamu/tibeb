@@ -26,7 +26,7 @@ function EditorInner() {
     content: [{ type: "paragraph" }],
   });
   const [contentHTML, setContentHTML] = useState("");
-  const [audience, setAudience] = useState<"free" | "circle">("free");
+  const [audience, setAudience] = useState<"free" | "paid" | "circle">("free");
   const [defaultTemplateId, setDefaultTemplateId] = useState("");
   const [circleId, setCircleId] = useState("");
   const [shareToCircle, setShareToCircle] = useState(true);
@@ -163,6 +163,7 @@ function EditorInner() {
         <div className="space-y-2">
           {[
             { id: "free", label: "Free for everyone" },
+            { id: "paid", label: "Paid subscribers only (Paywall)" },
             { id: "circle", label: "Circle members" },
           ].map((opt) => (
             <label key={opt.id} className="flex items-center gap-2.5 text-sm cursor-pointer">
@@ -170,7 +171,7 @@ function EditorInner() {
                 type="radio"
                 name="audience"
                 checked={audience === opt.id}
-                onChange={() => setAudience(opt.id as "free" | "circle")}
+                onChange={() => setAudience(opt.id as "free" | "paid" | "circle")}
                 className="accent-[#B55029] w-4 h-4"
               />
               {opt.label}

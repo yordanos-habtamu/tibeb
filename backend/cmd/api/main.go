@@ -74,6 +74,7 @@ func main() {
 	pdfH := &handlers.PDFHandler{DB: db, Cfg: cfg, Renderer: pdfRenderer}
 	mediaH := &handlers.MediaHandler{Storage: store, Cfg: cfg}
 	adminH := &handlers.AdminHandler{DB: db, Cfg: cfg}
+	subH := &handlers.SubscriptionHandler{DB: db, Cfg: cfg}
 
 	api := r.Group("/api/v1")
 	{
@@ -97,6 +98,7 @@ func main() {
 			opt.GET("/articles/:id/comments", circleH.ListArticleComments)
 			opt.GET("/users/:username", userH.GetPublicProfile)
 			opt.GET("/writers/suggested", userH.SuggestedWriters)
+			opt.GET("/writers/:username/plan", subH.GetWriterPlan)
 			opt.GET("/circles", circleH.ListCircles)
 			opt.GET("/channels/:channelId/threads", circleH.ListThreads)
 			opt.GET("/threads/:id/comments", circleH.ListThreadComments)
@@ -120,8 +122,13 @@ func main() {
 			authed.PATCH("/me/preferences", userH.UpdatePreferences)
 			authed.GET("/me/bookmarks", articleH.ListMyBookmarks)
 			authed.GET("/studio/overview", userH.StudioOverview)
+			authed.GET("/studio/analytics", subH.GetWriterAnalytics)
+			authed.GET("/studio/earnings", subH.GetWriterEarnings)
+			authed.PATCH("/studio/plan", subH.UpdateWriterPlan)
 
 			authed.POST("/users/:username/follow", userH.ToggleFollow)
+			authed.POST("/writers/:username/subscribe", subH.SubscribeToWriter)
+			authed.POST("/writers/:username/unsubscribe", subH.UnsubscribeFromWriter)
 
 			// Reader interactions
 			authed.POST("/articles/:id/react", articleH.ToggleReaction)
@@ -154,6 +161,7 @@ func main() {
 			{
 				writer.POST("/articles", articleH.CreateArticle)
 				writer.PATCH("/articles/:id", articleH.UpdateArticle)
+				writer.PATCH("/articles/:id/audience", articleH.UpdateAudience)
 				writer.DELETE("/articles/:id", articleH.DeleteArticle)
 			}
 
@@ -176,10 +184,28 @@ func main() {
 			admin := authed.Group("/admin", middleware.RequireAdmin())
 			{
 				admin.GET("/stats", adminH.Stats)
+				admin.GET("/overview", adminH.Overview)
+				admin.GET("/writers", adminH.ListWriters)
+				admin.GET("/writers/:id/analytics", adminH.GetWriterDetail)
+				admin.POST("/writers/:id/payout", adminH.RecordWriterPayout)
+				admin.GET("/transactions", adminH.ListTransactions)
+				admin.GET("/articles", adminH.ListArticles)
+				admin.PATCH("/articles/:id", adminH.UpdateArticle)
+				admin.DELETE("/articles/:id", adminH.DeleteArticle)
 				admin.GET("/users", adminH.ListUsers)
 				admin.PATCH("/users/:id/roles", adminH.UpdateUserRoles)
-				admin.DELETE("/articles/:id", adminH.DeleteArticle)
+				admin.PATCH("/users/:id/status", adminH.UpdateUserStatus)
+				admin.GET("/community", adminH.Community)
+				admin.PATCH("/threads/:id", adminH.UpdateThread)
 				admin.DELETE("/threads/:id", adminH.DeleteThread)
+				admin.DELETE("/comments/:id", adminH.DeleteComment)
+				admin.GET("/pdf-analytics", adminH.PDFAnalytics)
+				admin.PATCH("/pdf-templates/:id", adminH.UpdateTemplate)
+				admin.DELETE("/pdf-templates/:id", adminH.DeleteTemplate)
+				admin.GET("/topics", adminH.ListTopics)
+				admin.POST("/topics", adminH.CreateTopic)
+				admin.DELETE("/topics/:id", adminH.DeleteTopic)
+				admin.GET("/audit-logs", adminH.AuditLogs)
 			}
 		}
 	}

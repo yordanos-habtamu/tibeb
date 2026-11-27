@@ -54,6 +54,11 @@ func Migrate(db *gorm.DB) error {
 		&models.CollectionItem{},
 		&models.PDFTemplate{},
 		&models.NewsletterExport{},
+		&models.WriterSubscriptionPlan{},
+		&models.WriterSubscription{},
+		&models.SubscriptionTransaction{},
+		&models.WriterPayout{},
+		&models.AdminAuditLog{},
 	); err != nil {
 		return err
 	}

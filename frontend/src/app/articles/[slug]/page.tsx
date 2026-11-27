@@ -12,8 +12,11 @@ import {
   Heart,
   Highlighter,
   Loader2,
+  Lock,
   Sparkles,
+  Star,
   Trash2,
+  Unlock,
   WifiOff,
 } from "lucide-react";
 import { apiFetch, downloadPDFBlob } from "@/lib/api";
@@ -30,10 +33,13 @@ import {
   CommentNodeDTO,
   Highlight,
   PDFTemplateDTO,
+  WriterSubscriptionDTO,
+  WriterSubscriptionPlanDTO,
 } from "@/lib/types";
 import { AppShell } from "@/components/AppShell";
 import { CommentTree } from "@/components/CommentTree";
 import { PDFDownloadSheet } from "@/components/PDFDownloadSheet";
+import { SubscribePaywallCard } from "@/components/SubscribePaywallCard";
 import { UserAvatar } from "@/components/TibebBrand";
 
 export default function ArticleDetailPage() {
@@ -46,6 +52,8 @@ export default function ArticleDetailPage() {
   const [circle, setCircle] = useState<CircleDTO | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isCircleMember, setIsCircleMember] = useState(false);
+  const [writerPlan, setWriterPlan] = useState<WriterSubscriptionPlanDTO | null>(null);
+  const [readerSub, setReaderSub] = useState<WriterSubscriptionDTO | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [comments, setComments] = useState<CommentNodeDTO[]>([]);
   const [templates, setTemplates] = useState<PDFTemplateDTO[]>([]);
@@ -70,7 +78,7 @@ export default function ArticleDetailPage() {
     } catch {}
   }, []);
 
-  useEffect(() => {
+  const loadArticle = useCallback(() => {
     setLoading(true);
     apiFetch<{
       article: ArticleCardDTO;
@@ -78,6 +86,8 @@ export default function ArticleDetailPage() {
       is_following_author: boolean;
       is_circle_member: boolean;
       highlights: Highlight[];
+      writer_plan?: WriterSubscriptionPlanDTO | null;
+      reader_subscription?: WriterSubscriptionDTO | null;
     }>(`/articles/${slug}`)
       .then((res) => {
         setArticle(res.article);
@@ -85,6 +95,8 @@ export default function ArticleDetailPage() {
         setIsFollowing(res.is_following_author);
         setIsCircleMember(res.is_circle_member);
         setHighlights(res.highlights || []);
+        setWriterPlan(res.writer_plan || null);
+        setReaderSub(res.reader_subscription || null);
         setOfflineSaved(isArticleSavedOffline(res.article.id));
         setIsOfflineMode(false);
         loadComments(res.article.id);
@@ -98,6 +110,10 @@ export default function ArticleDetailPage() {
         }
       })
       .finally(() => setLoading(false));
+  }, [slug, loadComments]);
+
+  useEffect(() => {
+    loadArticle();
 
     apiFetch<{ templates: PDFTemplateDTO[] }>("/pdf-templates")
       .then((res) => {
@@ -105,7 +121,7 @@ export default function ArticleDetailPage() {
         if (res.templates?.length) setSelectedTpl(res.templates[0].id);
       })
       .catch(() => {});
-  }, [slug, loadComments]);
+  }, [loadArticle]);
 
   const handleSidebarDownload = async () => {
     if (!article) return;
@@ -203,6 +219,26 @@ export default function ArticleDetailPage() {
     setHighlights((prev) => prev.filter((h) => h.id !== hid));
   };
 
+  const toggleAuthorPaywall = async () => {
+    if (!article) return;
+    const next = article.audience === "paid" ? "free" : "paid";
+    const res = await apiFetch<{ article: ArticleCardDTO }>(`/articles/${article.id}/audience`, {
+      method: "PATCH",
+      body: JSON.stringify({ audience: next }),
+    });
+    setArticle((prev) => (prev ? { ...prev, audience: res.article.audience } : prev));
+  };
+
+  const toggleAdminBoost = async () => {
+    if (!article || !user?.is_admin) return;
+    const next = !article.is_featured;
+    await apiFetch(`/admin/articles/${article.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_featured: next }),
+    });
+    setArticle((prev) => (prev ? { ...prev, is_featured: next } : prev));
+  };
+
   if (loading) {
     return (
       <AppShell>
@@ -250,9 +286,66 @@ export default function ArticleDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Main Essay Reading Column (Page 6 & Page 13) */}
           <article className="lg:col-span-8">
-            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#B55029] mb-3">
-              {article.category} · {article.reading_time_mins} MIN READ
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#B55029]">
+                  {article.category} · {article.reading_time_mins} MIN READ
+                </p>
+                {article.is_featured && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#B55029]/12 text-[#B55029] text-[11px] font-bold">
+                    <Star className="w-3 h-3 fill-current" />
+                    Staff Pick
+                  </span>
+                )}
+                {article.audience === "paid" && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#252E5B]/12 text-[#252E5B] text-[11px] font-bold">
+                    <Lock className="w-3 h-3" />
+                    Paid Subscribers
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {user && (user.id === article.author.id || user.is_admin) && (
+                  <button
+                    type="button"
+                    onClick={toggleAuthorPaywall}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                      article.audience === "paid"
+                        ? "bg-[#252E5B] text-[#FAF6EE] border-[#252E5B]"
+                        : "bg-[#FBF8F1] text-[#1E1914] border-[#1E1914]/30 hover:border-[#252E5B]"
+                    }`}
+                    title="Put behind paywall or make free anytime"
+                  >
+                    {article.audience === "paid" ? (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" />
+                        Pull down paywall
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        Put behind paywall
+                      </>
+                    )}
+                  </button>
+                )}
+                {user?.is_admin && (
+                  <button
+                    type="button"
+                    onClick={toggleAdminBoost}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                      article.is_featured
+                        ? "bg-[#B55029] text-white border-[#B55029]"
+                        : "bg-[#FBF8F1] text-[#1E1914] border-[#1E1914]/30 hover:border-[#B55029]"
+                    }`}
+                  >
+                    <Star className={`w-3.5 h-3.5 ${article.is_featured ? "fill-current" : ""}`} />
+                    {article.is_featured ? "Boosted" : "Boost"}
+                  </button>
+                )}
+              </div>
+            </div>
 
             <h1 className="font-display text-3xl sm:text-5xl font-bold leading-[1.08] tracking-tight text-[#1E1914]">
               {article.title}
@@ -318,14 +411,32 @@ export default function ArticleDetailPage() {
             )}
 
             {/* Essay Body */}
-            <div
-              className="tibeb-prose mt-7"
-              dangerouslySetInnerHTML={{
-                __html:
-                  article.content_html ||
-                  `<p>${article.excerpt}</p>`,
-              }}
-            />
+            <div className="relative">
+              <div
+                className={`tibeb-prose mt-7 ${article.is_paywalled ? "max-h-[340px] overflow-hidden" : ""}`}
+                dangerouslySetInnerHTML={{
+                  __html:
+                    article.content_html ||
+                    `<p>${article.excerpt}</p>`,
+                }}
+              />
+              {article.is_paywalled && (
+                <div className="pointer-events-none h-28 -mt-28 relative z-[5] bg-gradient-to-b from-transparent to-[#F6F0E4]" />
+              )}
+            </div>
+
+            {article.is_paywalled && writerPlan && (
+              <div className="mt-4 mb-10">
+                <SubscribePaywallCard
+                  writer={article.author}
+                  plan={writerPlan}
+                  subscription={readerSub}
+                  sourceArticleId={article.id}
+                  variant="paywall"
+                  onSubscribed={loadArticle}
+                />
+              </div>
+            )}
 
             {/* Reader Engagement & Highlight Toolbar */}
             <div className="mt-10 py-4 border-y border-[#1E1914]/15 flex flex-wrap items-center gap-2.5">

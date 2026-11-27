@@ -271,6 +271,20 @@ func (h *PDFHandler) ExportNewsletter(c *gin.Context) {
 		if !ok {
 			continue
 		}
+		if art.Audience == "paid" {
+			allowed := false
+			if me != nil {
+				if me.ID == art.AuthorID || middleware.HasRole(c, models.RoleAdmin) || HasPaidSubscription(h.DB, me.ID, art.AuthorID) {
+					allowed = true
+				}
+			}
+			if !allowed {
+				c.JSON(http.StatusPaymentRequired, gin.H{
+					"error": fmt.Sprintf("'%s' is a paid subscriber essay. Subscribe to %s to export it as PDF.", art.Title, art.Author.DisplayName),
+				})
+				return
+			}
+		}
 		var hls []models.Highlight
 		if me != nil && cfg.IncludeHighlights {
 			h.DB.Where("article_id = ? AND user_id = ?", art.ID, me.ID).Order("created_at ASC").Find(&hls)

@@ -177,6 +177,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials."})
 		return
 	}
+	if user.IsSuspended && !h.Cfg.IsAdminUsername(user.Username) {
+		msg := "Your account has been suspended."
+		if user.SuspendedReason != "" {
+			msg = msg + " Reason: " + user.SuspendedReason
+		}
+		c.JSON(http.StatusForbidden, gin.H{"error": msg})
+		return
+	}
 
 	accessToken, err := h.issueSession(c, &user, uuid.Nil)
 	if err != nil {
@@ -224,6 +232,11 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	if err := h.DB.Preload("Roles").First(&user, "id = ?", sess.UserID).Error; err != nil {
 		clearAuthCookies(c, h.Cfg)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+		return
+	}
+	if user.IsSuspended && !h.Cfg.IsAdminUsername(user.Username) {
+		clearAuthCookies(c, h.Cfg)
+		c.JSON(http.StatusForbidden, gin.H{"error": "account suspended"})
 		return
 	}
 

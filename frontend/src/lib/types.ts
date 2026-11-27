@@ -11,6 +11,8 @@ export interface UserDTO {
   is_admin: boolean;
   email_verified: boolean;
   onboarding_completed: boolean;
+  is_suspended?: boolean;
+  suspended_reason?: string;
   default_template_id?: string | null;
   created_at: string;
 }
@@ -32,7 +34,10 @@ export interface ArticleCardDTO {
   excerpt: string;
   reading_time_mins: number;
   status: "draft" | "scheduled" | "published" | "archived";
-  audience: "free" | "circle";
+  audience: "free" | "paid" | "circle";
+  is_featured?: boolean;
+  featured_at?: string | null;
+  is_paywalled?: boolean;
   default_template_id?: string | null;
   circle_id?: string | null;
   reactions_count: number;
@@ -187,5 +192,272 @@ export interface SessionDTO {
   user_agent: string;
   ip_address: string;
   last_active_at: string;
+  created_at: string;
+}
+
+export type SubscriptionTier = "free" | "monthly" | "annual" | "founding";
+
+export interface WriterSubscriptionPlanDTO {
+  writer_id: string;
+  enabled: boolean;
+  tagline: string;
+  benefits_text: string;
+  monthly_price_cents: number;
+  annual_price_cents: number;
+  founding_price_cents: number;
+  currency: string;
+}
+
+export interface WriterSubscriptionDTO {
+  id: string;
+  writer_id: string;
+  subscriber_id: string;
+  tier: SubscriptionTier;
+  status: "active" | "canceled";
+  price_cents: number;
+  source_article_id?: string | null;
+  started_at: string;
+  current_period_end?: string | null;
+  canceled_at?: string | null;
+}
+
+export interface WriterAnalyticsSeriesPoint {
+  date: string;
+  views: number;
+  new_subs: number;
+  paid_subs: number;
+  revenue_cents: number;
+  pdf_downloads: number;
+}
+
+export interface WriterPostAnalyticsRow {
+  id: string;
+  slug: string;
+  title: string;
+  category: string;
+  status: "draft" | "scheduled" | "published" | "archived";
+  audience: "free" | "paid" | "circle";
+  is_featured: boolean;
+  views_count: number;
+  reactions_count: number;
+  comments_count: number;
+  pdf_downloads_count: number;
+  engagement_rate: number;
+  free_signups: number;
+  paid_conversions: number;
+  revenue_cents: number;
+  published_at?: string | null;
+  created_at: string;
+}
+
+export interface WriterSubscriberRow {
+  id: string;
+  user: UserDTO;
+  tier: SubscriptionTier;
+  status: "active" | "canceled";
+  price_cents: number;
+  ltv_cents: number;
+  started_at: string;
+  canceled_at?: string | null;
+  source_article_title: string;
+}
+
+export interface WriterAnalyticsPayload {
+  days: number;
+  funnel: {
+    total_subscribers: number;
+    free_subscribers: number;
+    paid_subscribers: number;
+    founding_subscribers: number;
+    canceled_subscribers: number;
+    conversion_rate: number;
+    mrr_cents: number;
+    arr_cents: number;
+    total_views: number;
+    total_reactions: number;
+    total_pdf_downloads: number;
+    avg_engagement_rate: number;
+  };
+  series: WriterAnalyticsSeriesPoint[];
+  posts: WriterPostAnalyticsRow[];
+  subscribers: WriterSubscriberRow[];
+}
+
+export interface SubscriptionTransactionRow {
+  id: string;
+  writer?: UserDTO;
+  subscriber: UserDTO;
+  tier: string;
+  gross_cents: number;
+  platform_fee_cents: number;
+  writer_net_cents: number;
+  status: string;
+  article_title: string;
+  created_at: string;
+}
+
+export interface WriterPayoutDTO {
+  id: string;
+  writer_id: string;
+  amount_cents: number;
+  status: "paid" | "scheduled";
+  period_label: string;
+  paid_at?: string | null;
+  created_at: string;
+}
+
+export interface WriterEarningsPayload {
+  plan: WriterSubscriptionPlanDTO;
+  summary: {
+    arr_cents: number;
+    mrr_cents: number;
+    lifetime_gross_cents: number;
+    lifetime_fee_cents: number;
+    lifetime_net_cents: number;
+    paid_out_cents: number;
+    pending_payout_cents: number;
+    paid_subscribers: number;
+    free_subscribers: number;
+    platform_fee_percent: number;
+  };
+  transactions: SubscriptionTransactionRow[];
+  payouts: WriterPayoutDTO[];
+}
+
+export interface AdminWriterSummary {
+  user: UserDTO;
+  plan: WriterSubscriptionPlanDTO;
+  total_posts: number;
+  published_posts: number;
+  paid_posts: number;
+  total_views: number;
+  total_reactions: number;
+  total_pdf_downloads: number;
+  followers_count: number;
+  free_subscribers: number;
+  paid_subscribers: number;
+  founding_subs: number;
+  conversion_rate: number;
+  mrr_cents: number;
+  arr_cents: number;
+  lifetime_gross_cents: number;
+  platform_fee_cents: number;
+  lifetime_net_cents: number;
+  paid_out_cents: number;
+  pending_payout_cents: number;
+}
+
+export interface AdminOverviewPayload {
+  days: number;
+  kpis: {
+    total_users: number;
+    writers_count: number;
+    curators_count: number;
+    verified_users: number;
+    suspended_users: number;
+    onboarded_users: number;
+    active_sessions: number;
+    total_articles: number;
+    published_articles: number;
+    draft_articles: number;
+    scheduled_articles: number;
+    archived_articles: number;
+    featured_articles: number;
+    paid_articles: number;
+    total_views: number;
+    total_reactions: number;
+    engagement_rate: number;
+    total_pdf_downloads: number;
+    total_exports: number;
+    total_templates: number;
+    custom_templates: number;
+    circles_count: number;
+    threads_count: number;
+    comments_count: number;
+    highlights_count: number;
+    platform_arr_cents: number;
+    platform_mrr_cents: number;
+    gmv_cents: number;
+    platform_fee_cents: number;
+    writer_net_cents: number;
+    pending_payouts_cents: number;
+    active_free_subs: number;
+    active_paid_subs: number;
+    founding_subs: number;
+    canceled_subs: number;
+    paid_conversion_rate: number;
+  };
+  series: {
+    date: string;
+    revenue_cents: number;
+    views: number;
+    new_users: number;
+    new_posts: number;
+    paid_subs: number;
+    pdf_downloads: number;
+  }[];
+  topics: {
+    id: string;
+    slug: string;
+    name: string;
+    articles_count: number;
+    views_count: number;
+    pdf_downloads_count: number;
+    followers_count: number;
+  }[];
+  top_stories: {
+    id: string;
+    slug: string;
+    title: string;
+    category: string;
+    audience: "free" | "paid" | "circle";
+    is_featured: boolean;
+    views_count: number;
+    reactions_count: number;
+    pdf_downloads_count: number;
+    author: UserDTO;
+    published_at?: string | null;
+  }[];
+  top_writers: AdminWriterSummary[];
+}
+
+export interface AdminArticleRow {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  status: "draft" | "scheduled" | "published" | "archived";
+  audience: "free" | "paid" | "circle";
+  is_featured: boolean;
+  featured_at?: string | null;
+  views_count: number;
+  reactions_count: number;
+  comments_count: number;
+  pdf_downloads_count: number;
+  paid_conversions: number;
+  reading_time_mins: number;
+  published_at?: string | null;
+  created_at: string;
+  author: UserDTO;
+  topics: Topic[];
+}
+
+export interface AdminUserRow extends UserDTO {
+  articles_count: number;
+  total_views: number;
+  followers_count: number;
+  active_sessions: number;
+  pdf_exports_count: number;
+}
+
+export interface AdminAuditLogRow {
+  id: string;
+  admin: UserDTO;
+  action: string;
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  details: string;
   created_at: string;
 }

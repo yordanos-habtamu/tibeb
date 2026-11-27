@@ -33,6 +33,9 @@ type ArticleCardDTO struct {
 	ReadingTimeMins   int            `json:"reading_time_mins"`
 	Status            string         `json:"status"`
 	Audience          string         `json:"audience"`
+	IsFeatured        bool           `json:"is_featured"`
+	FeaturedAt        *time.Time     `json:"featured_at,omitempty"`
+	IsPaywalled       bool           `json:"is_paywalled"`
 	DefaultTemplateID *string        `json:"default_template_id"`
 	CircleID          *string        `json:"circle_id"`
 	ReactionsCount    int            `json:"reactions_count"`
@@ -70,6 +73,8 @@ func (h *ArticleHandler) toDTO(a models.Article, me *models.User, includeContent
 		ReadingTimeMins:   a.ReadingTimeMins,
 		Status:            a.Status,
 		Audience:          a.Audience,
+		IsFeatured:        a.IsFeatured,
+		FeaturedAt:        a.FeaturedAt,
 		DefaultTemplateID: tplID,
 		CircleID:          circleID,
 		ReactionsCount:    a.ReactionsCount,
@@ -127,6 +132,9 @@ func (h *ArticleHandler) GetFeed(c *gin.Context) {
 		like := "%" + strings.ToLower(queryStr) + "%"
 		q = q.Where("LOWER(articles.title) LIKE ? OR LOWER(articles.subtitle) LIKE ? OR LOWER(articles.excerpt) LIKE ?", like, like, like)
 	}
+	if strings.ToLower(c.Query("featured")) == "true" {
+		q = q.Where("articles.is_featured = true")
+	}
 
 	if tab == "following" && me != nil {
 		q = q.Joins("JOIN follows f ON f.following_id = articles.author_id AND f.follower_id = ?", me.ID)
@@ -134,7 +142,7 @@ func (h *ArticleHandler) GetFeed(c *gin.Context) {
 		q = q.Joins("JOIN circle_members cm ON cm.circle_id = articles.circle_id AND cm.user_id = ?", me.ID)
 	}
 
-	q.Order("articles.published_at DESC").Limit(50).Find(&articles)
+	q.Order("articles.is_featured DESC, articles.published_at DESC").Limit(50).Find(&articles)
 
 	// Preference-weighted curation for authenticated users on the "for_you" tab
 	if tab == "for_you" && me != nil && len(articles) > 1 {
@@ -171,6 +179,9 @@ func (h *ArticleHandler) GetFeed(c *gin.Context) {
 			}
 			if a.CircleID != nil && joinedCircles[*a.CircleID] {
 				score += 25.0
+			}
+			if a.IsFeatured {
+				score += 30.0
 			}
 			score += float64(a.ReactionsCount)*0.4 + float64(a.PDFDownloadsCount)*0.8
 			if a.PublishedAt != nil {
@@ -250,12 +261,43 @@ func (h *ArticleHandler) GetBySlug(c *gin.Context) {
 	}
 
 	bm, rc := h.userArticleFlags(me)
+	dto := h.toDTO(article, me, true, bm, rc)
+
+	writerPlan := GetOrDefaultWriterPlan(h.DB, article.Author)
+	var readerSub *models.WriterSubscription
+	if me != nil {
+		var sub models.WriterSubscription
+		if err := h.DB.Where("writer_id = ? AND subscriber_id = ? AND status = ?", article.AuthorID, me.ID, "active").First(&sub).Error; err == nil {
+			readerSub = &sub
+		}
+	}
+
+	// Substack-style soft preview paywall for paid-audience stories
+	if article.Audience == "paid" {
+		hasAccess := false
+		if me != nil {
+			if me.ID == article.AuthorID || middleware.HasRole(c, models.RoleAdmin) {
+				hasAccess = true
+			} else if HasPaidSubscription(h.DB, me.ID, article.AuthorID) {
+				hasAccess = true
+			}
+		}
+		if !hasAccess {
+			dto.IsPaywalled = true
+			prevJSON, prevHTML := BuildPreviewContent(article.ContentJSON, article.ContentHTML)
+			dto.ContentJSON = datatypes.JSON(prevJSON)
+			dto.ContentHTML = prevHTML
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"article":             h.toDTO(article, me, true, bm, rc),
+		"article":             dto,
 		"circle":              circle,
 		"is_following_author": isFollowingAuthor,
 		"is_circle_member":    isCircleMember,
 		"highlights":          highlights,
+		"writer_plan":         writerPlan,
+		"reader_subscription": readerSub,
 	})
 }
 
@@ -316,8 +358,8 @@ func (h *ArticleHandler) CreateArticle(c *gin.Context) {
 	if category == "" {
 		category = "ESSAY"
 	}
-	audience := req.Audience
-	if audience != "circle" {
+	audience := strings.ToLower(strings.TrimSpace(req.Audience))
+	if audience != "circle" && audience != "paid" {
 		audience = "free"
 	}
 
@@ -418,7 +460,7 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 	if req.ContentHTML != "" {
 		art.ContentHTML = req.ContentHTML
 	}
-	if req.Audience == "circle" || req.Audience == "free" {
+	if req.Audience == "circle" || req.Audience == "free" || req.Audience == "paid" {
 		art.Audience = req.Audience
 	}
 	if req.DefaultTemplateID != nil {
@@ -476,6 +518,61 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 	h.DB.Preload("Author.Roles").Preload("Topics").First(&art, "id = ?", art.ID)
 	bm, rc := h.userArticleFlags(me)
 	c.JSON(http.StatusOK, gin.H{"article": h.toDTO(art, me, true, bm, rc)})
+}
+
+// UpdateAudience lets a writer (or admin) toggle any post's paywall status in one click: free | paid | circle.
+func (h *ArticleHandler) UpdateAudience(c *gin.Context) {
+	me := middleware.GetUser(c)
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid article id"})
+		return
+	}
+	var art models.Article
+	if err := h.DB.First(&art, "id = ?", id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "article not found"})
+		return
+	}
+	if art.AuthorID != me.ID && !middleware.HasRole(c, models.RoleAdmin) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "not authorized to update this post's paywall"})
+		return
+	}
+	var req struct {
+		Audience string `json:"audience" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "audience is required (free, paid, or circle)"})
+		return
+	}
+	aud := strings.ToLower(strings.TrimSpace(req.Audience))
+	if aud != "free" && aud != "paid" && aud != "circle" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "audience must be free, paid, or circle"})
+		return
+	}
+
+	if err := h.DB.Model(&art).Update("audience", aud).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update paywall status"})
+		return
+	}
+	art.Audience = aud
+
+	// Auto-enable the author's subscription plan if they put a post behind the paywall for the first time
+	if aud == "paid" {
+		var plan models.WriterSubscriptionPlan
+		if err := h.DB.Where("writer_id = ?", art.AuthorID).First(&plan).Error; err != nil {
+			var author models.User
+			h.DB.First(&author, "id = ?", art.AuthorID)
+			plan = GetOrDefaultWriterPlan(h.DB, author)
+			plan.Enabled = true
+			h.DB.Create(&plan)
+		} else if !plan.Enabled {
+			h.DB.Model(&plan).Update("enabled", true)
+		}
+	}
+
+	h.DB.Preload("Author.Roles").Preload("Topics").First(&art, "id = ?", art.ID)
+	bm, rc := h.userArticleFlags(me)
+	c.JSON(http.StatusOK, gin.H{"article": h.toDTO(art, me, false, bm, rc)})
 }
 
 func (h *ArticleHandler) DeleteArticle(c *gin.Context) {

@@ -25,6 +25,8 @@ type User struct {
 	AvatarURL           string     `gorm:"type:text;default:''" json:"avatar_url"`
 	EmailVerifiedAt     *time.Time `json:"email_verified_at"`
 	OnboardingCompleted bool       `gorm:"default:false;not null" json:"onboarding_completed"`
+	IsSuspended         bool       `gorm:"default:false;not null" json:"is_suspended"`
+	SuspendedReason     string     `gorm:"type:text;default:''" json:"suspended_reason"`
 	DefaultTemplateID   *uuid.UUID `gorm:"type:uuid" json:"default_template_id"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
@@ -143,7 +145,9 @@ type Article struct {
 	Excerpt           string         `gorm:"type:text;default:''" json:"excerpt"`
 	ReadingTimeMins   int            `gorm:"default:1;not null" json:"reading_time_mins"`
 	Status            string         `gorm:"size:24;index;default:'draft';not null" json:"status"` // draft | scheduled | published | archived
-	Audience          string         `gorm:"size:24;default:'free';not null" json:"audience"`      // free | circle
+	Audience          string         `gorm:"size:24;default:'free';not null" json:"audience"`      // free | paid | circle
+	IsFeatured        bool           `gorm:"index;default:false;not null" json:"is_featured"`      // Medium-style Staff Pick / Boost
+	FeaturedAt        *time.Time     `json:"featured_at"`
 	DefaultTemplateID *uuid.UUID     `gorm:"type:uuid" json:"default_template_id"`
 	CircleID          *uuid.UUID     `gorm:"type:uuid;index" json:"circle_id"`
 	ReactionsCount    int            `gorm:"default:0;not null" json:"reactions_count"`
@@ -368,6 +372,114 @@ type NewsletterExport struct {
 func (ne *NewsletterExport) BeforeCreate(tx *gorm.DB) error {
 	if ne.ID == uuid.Nil {
 		ne.ID = uuid.New()
+	}
+	return nil
+}
+
+// WriterSubscriptionPlan holds Substack-style publication pricing tiers for a writer.
+type WriterSubscriptionPlan struct {
+	WriterID          uuid.UUID `gorm:"type:uuid;primaryKey" json:"writer_id"`
+	Writer            User      `gorm:"foreignKey:WriterID;constraint:OnDelete:CASCADE" json:"-"`
+	Enabled           bool      `gorm:"default:false;not null" json:"enabled"`
+	Tagline           string    `gorm:"type:text;default:''" json:"tagline"`
+	BenefitsText      string    `gorm:"type:text;default:''" json:"benefits_text"`
+	MonthlyPriceCents int       `gorm:"default:500;not null" json:"monthly_price_cents"`
+	AnnualPriceCents  int       `gorm:"default:5000;not null" json:"annual_price_cents"`
+	FoundingPriceCents int      `gorm:"default:15000;not null" json:"founding_price_cents"`
+	Currency          string    `gorm:"size:8;default:'USD';not null" json:"currency"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+// WriterSubscription tracks a reader's free or paid subscription to a writer.
+type WriterSubscription struct {
+	ID               uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	WriterID         uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_writer_subscriber;not null" json:"writer_id"`
+	Writer           User       `gorm:"foreignKey:WriterID" json:"-"`
+	SubscriberID     uuid.UUID  `gorm:"type:uuid;uniqueIndex:idx_writer_subscriber;not null" json:"subscriber_id"`
+	Subscriber       User       `gorm:"foreignKey:SubscriberID" json:"-"`
+	Tier             string     `gorm:"size:24;default:'free';not null" json:"tier"`   // free | monthly | annual | founding
+	Status           string     `gorm:"size:24;default:'active';not null" json:"status"` // active | canceled
+	PriceCents       int        `gorm:"default:0;not null" json:"price_cents"`
+	SourceArticleID  *uuid.UUID `gorm:"type:uuid;index" json:"source_article_id"`
+	SourceArticle    *Article   `gorm:"foreignKey:SourceArticleID" json:"-"`
+	StartedAt        time.Time  `json:"started_at"`
+	CurrentPeriodEnd *time.Time `json:"current_period_end"`
+	CanceledAt       *time.Time `json:"canceled_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+func (ws *WriterSubscription) BeforeCreate(tx *gorm.DB) error {
+	if ws.ID == uuid.Nil {
+		ws.ID = uuid.New()
+	}
+	if ws.StartedAt.IsZero() {
+		ws.StartedAt = time.Now()
+	}
+	return nil
+}
+
+// SubscriptionTransaction logs each paid subscription payment with Substack-style 10% platform fee split.
+type SubscriptionTransaction struct {
+	ID               uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	SubscriptionID   uuid.UUID  `gorm:"type:uuid;index;not null" json:"subscription_id"`
+	WriterID         uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
+	Writer           User       `gorm:"foreignKey:WriterID" json:"-"`
+	SubscriberID     uuid.UUID  `gorm:"type:uuid;index;not null" json:"subscriber_id"`
+	Subscriber       User       `gorm:"foreignKey:SubscriberID" json:"-"`
+	ArticleID        *uuid.UUID `gorm:"type:uuid;index" json:"article_id"`
+	Article          *Article   `gorm:"foreignKey:ArticleID" json:"-"`
+	Tier             string     `gorm:"size:24;not null" json:"tier"` // monthly | annual | founding
+	GrossCents       int        `gorm:"not null" json:"gross_cents"`
+	PlatformFeeCents int        `gorm:"not null" json:"platform_fee_cents"` // 10% Tibeb platform fee
+	WriterNetCents   int        `gorm:"not null" json:"writer_net_cents"`   // 90% writer earnings
+	Status           string     `gorm:"size:24;default:'succeeded';not null" json:"status"` // succeeded | refunded
+	CreatedAt        time.Time  `gorm:"index" json:"created_at"`
+}
+
+func (st *SubscriptionTransaction) BeforeCreate(tx *gorm.DB) error {
+	if st.ID == uuid.Nil {
+		st.ID = uuid.New()
+	}
+	return nil
+}
+
+// WriterPayout tracks settlements paid out to writers by the platform.
+type WriterPayout struct {
+	ID          uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	WriterID    uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
+	Writer      User       `gorm:"foreignKey:WriterID" json:"-"`
+	AmountCents int        `gorm:"not null" json:"amount_cents"`
+	Status      string     `gorm:"size:24;default:'paid';not null" json:"status"` // paid | scheduled
+	PeriodLabel string     `gorm:"size:80;default:''" json:"period_label"`
+	PaidAt      *time.Time `json:"paid_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+func (wp *WriterPayout) BeforeCreate(tx *gorm.DB) error {
+	if wp.ID == uuid.Nil {
+		wp.ID = uuid.New()
+	}
+	return nil
+}
+
+// AdminAuditLog records privileged admin actions for platform accountability.
+type AdminAuditLog struct {
+	ID          uuid.UUID `gorm:"type:uuid;primaryKey" json:"id"`
+	AdminID     uuid.UUID `gorm:"type:uuid;index;not null" json:"admin_id"`
+	Admin       User      `gorm:"foreignKey:AdminID" json:"-"`
+	Action      string    `gorm:"size:80;index;not null" json:"action"`
+	TargetType  string    `gorm:"size:48;not null" json:"target_type"`
+	TargetID    string    `gorm:"size:80;default:''" json:"target_id"`
+	TargetLabel string    `gorm:"size:240;default:''" json:"target_label"`
+	Details     string    `gorm:"type:text;default:''" json:"details"`
+	CreatedAt   time.Time `gorm:"index" json:"created_at"`
+}
+
+func (al *AdminAuditLog) BeforeCreate(tx *gorm.DB) error {
+	if al.ID == uuid.Nil {
+		al.ID = uuid.New()
 	}
 	return nil
 }

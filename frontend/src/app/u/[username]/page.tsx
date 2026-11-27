@@ -1,14 +1,22 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Download } from "lucide-react";
+import { Download, Lock } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { ArticleCardDTO, CircleDTO, CuratedCollectionDTO, UserDTO } from "@/lib/types";
+import {
+  ArticleCardDTO,
+  CircleDTO,
+  CuratedCollectionDTO,
+  UserDTO,
+  WriterSubscriptionDTO,
+  WriterSubscriptionPlanDTO,
+} from "@/lib/types";
 import { AppShell } from "@/components/AppShell";
 import { PDFDownloadSheet } from "@/components/PDFDownloadSheet";
+import { SubscribePaywallCard } from "@/components/SubscribePaywallCard";
 import { UserAvatar } from "@/components/TibebBrand";
 
 export default function PublicProfilePage() {
@@ -23,12 +31,33 @@ export default function PublicProfilePage() {
   const [circles, setCircles] = useState<CircleDTO[]>([]);
   const [followers, setFollowers] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
+  const [writerPlan, setWriterPlan] = useState<WriterSubscriptionPlanDTO | null>(null);
+  const [mySub, setMySub] = useState<WriterSubscriptionDTO | null>(null);
+  const [subCounts, setSubCounts] = useState({ total: 0, paid: 0 });
   const [tab, setTab] = useState<"posts" | "curated" | "circles" | "about">("posts");
   const [pdfSheet, setPdfSheet] = useState<{ open: boolean; ids: string[]; title: string }>({
     open: false,
     ids: [],
     title: "",
   });
+
+  const loadPlan = useCallback(() => {
+    apiFetch<{
+      plan: WriterSubscriptionPlanDTO;
+      subscription: WriterSubscriptionDTO | null;
+      total_subscribers: number;
+      paid_subscribers: number;
+    }>(`/writers/${username}/plan`)
+      .then((res) => {
+        setWriterPlan(res.plan);
+        setMySub(res.subscription || null);
+        setSubCounts({
+          total: res.total_subscribers || 0,
+          paid: res.paid_subscribers || 0,
+        });
+      })
+      .catch(() => {});
+  }, [username]);
 
   useEffect(() => {
     apiFetch<{
@@ -48,7 +77,8 @@ export default function PublicProfilePage() {
         setIsFollowing(res.is_following);
       })
       .catch(() => {});
-  }, [username]);
+    loadPlan();
+  }, [username, loadPlan]);
 
   const toggleFollow = async () => {
     if (!me) return router.push("/login");
@@ -91,7 +121,10 @@ export default function PublicProfilePage() {
                         {r}
                       </span>
                     ))}
-                    <span className="text-xs text-[#5C5349] ml-1">{followers} followers</span>
+                    <span className="text-xs text-[#5C5349] ml-1">
+                      {followers} followers
+                      {subCounts.total > 0 && ` · ${subCounts.total} subscribers`}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -109,6 +142,18 @@ export default function PublicProfilePage() {
                 </Link>
               )}
             </div>
+
+            {writerPlan && writerPlan.enabled && me?.username !== profile.username && (
+              <div className="my-6">
+                <SubscribePaywallCard
+                  writer={profile}
+                  plan={writerPlan}
+                  subscription={mySub}
+                  variant="profile"
+                  onSubscribed={loadPlan}
+                />
+              </div>
+            )}
 
             {/* Profile Tabs (Page 17) */}
             <div className="flex items-center gap-6 border-b border-[#1E1914]/15 mb-6 text-sm font-semibold">
@@ -140,12 +185,20 @@ export default function PublicProfilePage() {
                     className="tibeb-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div>
-                      <Link
-                        href={`/articles/${a.slug}`}
-                        className="font-display text-2xl font-bold hover:text-[#B55029]"
-                      >
-                        {a.title}
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/articles/${a.slug}`}
+                          className="font-display text-2xl font-bold hover:text-[#B55029]"
+                        >
+                          {a.title}
+                        </Link>
+                        {a.audience === "paid" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#252E5B]/12 text-[#252E5B] text-[11px] font-bold">
+                            <Lock className="w-3 h-3" />
+                            Paid
+                          </span>
+                        )}
+                      </div>
                       <p className="text-sm text-[#5C5349] mt-1">{a.excerpt}</p>
                     </div>
                     <button

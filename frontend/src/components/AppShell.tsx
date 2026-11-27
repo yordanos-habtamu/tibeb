@@ -10,6 +10,7 @@ import {
   Home,
   PenSquare,
   Search,
+  Shield,
   User as UserIcon,
   Users,
   X,
@@ -102,6 +103,19 @@ export function AppShell({
               >
                 PDF Studio
               </Link>
+              {user?.is_admin && (
+                <Link
+                  href="/admin"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition ${
+                    isActive("/admin")
+                      ? "bg-[#B55029] text-[#FAF6EE]"
+                      : "bg-[#252E5B] text-[#FAF6EE] hover:bg-[#1E254B]"
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  Admin
+                </Link>
+              )}
             </nav>
           </div>
 
@@ -146,6 +160,16 @@ export function AppShell({
 
             {user ? (
               <>
+                {user.is_admin && (
+                  <Link
+                    href="/admin"
+                    className="md:hidden inline-flex items-center gap-1 h-10 px-3 rounded-xl bg-[#252E5B] text-[#FAF6EE] text-xs font-bold"
+                    aria-label="Admin Command Center"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    Admin
+                  </Link>
+                )}
                 {hasRole("writer") && (
                   <Link
                     href="/studio/editor"
@@ -157,10 +181,15 @@ export function AppShell({
                 )}
                 <Link
                   href="/studio"
-                  className="hidden md:inline-flex items-center rounded-full ring-2 ring-transparent hover:ring-[#B55029] transition"
+                  className="hidden md:inline-flex items-center gap-2 rounded-full ring-2 ring-transparent hover:ring-[#B55029] transition pr-1"
                   title={`${user.display_name} · Studio & Settings`}
                 >
                   <UserAvatar name={user.display_name} avatarUrl={user.avatar_url} size="md" tone="indigo" />
+                  {user.is_admin && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#252E5B]/12 text-[#252E5B]">
+                      Admin
+                    </span>
+                  )}
                 </Link>
               </>
             ) : (

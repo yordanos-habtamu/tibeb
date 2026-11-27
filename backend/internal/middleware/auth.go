@@ -72,6 +72,10 @@ func OptionalAuth(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		if user.IsSuspended && !cfg.IsAdminUsername(user.Username) {
+			c.Next()
+			return
+		}
 		roles := ResolveUserRoles(cfg, &user)
 		c.Set(ContextUserKey, &user)
 		c.Set(ContextRolesKey, roles)
@@ -99,6 +103,10 @@ func RequireAuth(db *gorm.DB, cfg *config.Config) gin.HandlerFunc {
 		var user models.User
 		if err := db.Preload("Roles").First(&user, "id = ?", uid).Error; err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
+			return
+		}
+		if user.IsSuspended && !cfg.IsAdminUsername(user.Username) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "account suspended"})
 			return
 		}
 		roles := ResolveUserRoles(cfg, &user)

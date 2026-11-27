@@ -703,4 +703,197 @@ func seedDemoCatalog(db *gorm.DB, topicMap map[string]models.Topic, manuscriptTp
 			{art5, "How to keep digital reading resilient."},
 		},
 	)
+
+	// 8. Seed Substack-Style Monetization Plans, Staff Picks, Subscriptions, Earnings & Audit Trail
+	ensurePlan := func(writer models.User, tagline, benefits string, monthly, annual, founding int) {
+		var p models.WriterSubscriptionPlan
+		if err := db.Where("writer_id = ?", writer.ID).First(&p).Error; err != nil {
+			db.Create(&models.WriterSubscriptionPlan{
+				WriterID:           writer.ID,
+				Enabled:            true,
+				Tagline:            tagline,
+				BenefitsText:       benefits,
+				MonthlyPriceCents:  monthly,
+				AnnualPriceCents:   annual,
+				FoundingPriceCents: founding,
+				Currency:           "USD",
+			})
+		}
+	}
+	ensurePlan(hanna,
+		"Weekly essays on slow writing, craft rituals, and print-ready Sunday editions.",
+		"Subscriber-only longform essays, full archive access, Hanna's Table prompts, and Addis Two-Column PDF editions.",
+		600, 6000, 15000,
+	)
+	ensurePlan(samuel,
+		"Deep dives on durable software architecture, Go systems, and digital typography.",
+		"Paid engineering essays, annotated system diagrams, Slow Readers circle access, and Indigo Pocket Zine PDFs.",
+		800, 8000, 18000,
+	)
+	ensurePlan(lina,
+		"Serialized short fiction, rainy-day dispatches, and poetry chapbooks.",
+		"Early serialized chapters, voice notes on craft, and collectible printable zine booklets.",
+		500, 5000, 12000,
+	)
+	ensurePlan(creed47,
+		"Behind-the-scenes essays on building humane publishing tools and print presses.",
+		"Architecture letters, roadmap discussions, and custom typesetting templates.",
+		700, 7000, 16000,
+	)
+
+	// Mark 2 essays as Medium-style Staff Picks (idempotent: only if none featured yet)
+	var featuredCnt int64
+	db.Model(&models.Article{}).Where("is_featured = true").Count(&featuredCnt)
+	if featuredCnt == 0 {
+		featAt := now.Add(-18 * time.Hour)
+		db.Model(&models.Article{}).Where("id IN ?", []uuid.UUID{art1.ID, art2.ID}).
+			Updates(map[string]interface{}{"is_featured": true, "featured_at": &featAt})
+	}
+
+	// Mark 2 essays as Substack-style paid subscriber essays (idempotent: only if none paid yet)
+	var paidArtCnt int64
+	db.Model(&models.Article{}).Where("audience = ?", "paid").Count(&paidArtCnt)
+	if paidArtCnt == 0 {
+		db.Model(&models.Article{}).Where("id IN ?", []uuid.UUID{art2.ID, art6.ID}).
+			Update("audience", "paid")
+	}
+
+	// Seed realistic Subscriptions, Transactions & Payouts (idempotent: only if table empty)
+	var subCnt int64
+	db.Model(&models.WriterSubscription{}).Count(&subCnt)
+	if subCnt == 0 {
+		seedSub := func(writer, reader models.User, tier, status string, priceCents int, daysAgo int, srcArt *models.Article) {
+			started := now.AddDate(0, 0, -daysAgo)
+			var periodEnd *time.Time
+			var canceledAt *time.Time
+			if tier == "monthly" {
+				pe := started.AddDate(0, 1, 0)
+				periodEnd = &pe
+			} else if tier == "annual" || tier == "founding" {
+				pe := started.AddDate(1, 0, 0)
+				periodEnd = &pe
+			}
+			if status == "canceled" {
+				ca := started.AddDate(0, 0, 6)
+				canceledAt = &ca
+			}
+			var srcID *uuid.UUID
+			if srcArt != nil {
+				id := srcArt.ID
+				srcID = &id
+			}
+			sub := models.WriterSubscription{
+				WriterID:         writer.ID,
+				SubscriberID:     reader.ID,
+				Tier:             tier,
+				Status:           status,
+				PriceCents:       priceCents,
+				SourceArticleID:  srcID,
+				StartedAt:        started,
+				CurrentPeriodEnd: periodEnd,
+				CanceledAt:       canceledAt,
+				CreatedAt:        started,
+			}
+			if err := db.Create(&sub).Error; err != nil {
+				return
+			}
+			if priceCents > 0 {
+				fee := (priceCents * 10) / 100
+				net := priceCents - fee
+				db.Create(&models.SubscriptionTransaction{
+					SubscriptionID:   sub.ID,
+					WriterID:         writer.ID,
+					SubscriberID:     reader.ID,
+					ArticleID:        srcID,
+					Tier:             tier,
+					GrossCents:       priceCents,
+					PlatformFeeCents: fee,
+					WriterNetCents:   net,
+					Status:           "succeeded",
+					CreatedAt:        started,
+				})
+			}
+		}
+
+		// Hanna's subscribers (strong mix of founding, annual, monthly, free)
+		seedSub(hanna, creed47, "founding", "active", 15000, 22, &art1)
+		seedSub(hanna, samuel, "annual", "active", 6000, 17, &art1)
+		seedSub(hanna, dawit, "monthly", "active", 600, 11, &art6)
+		seedSub(hanna, lina, "monthly", "active", 600, 6, &art6)
+		seedSub(hanna, mira, "free", "active", 0, 4, &art1) // Mira is free on Hanna -> can test paywall on art6!
+
+		// Samuel's subscribers
+		seedSub(samuel, creed47, "annual", "active", 8000, 19, &art2)
+		seedSub(samuel, hanna, "monthly", "active", 800, 12, &art2)
+		seedSub(samuel, dawit, "monthly", "active", 800, 5, &art5)
+		seedSub(samuel, lina, "monthly", "canceled", 800, 25, &art2) // Realistic churn data
+
+		// Lina's subscribers
+		seedSub(lina, hanna, "annual", "active", 5000, 14, &art4)
+		seedSub(lina, mira, "monthly", "active", 500, 8, &art4)
+		seedSub(lina, dawit, "free", "active", 0, 3, &art4)
+
+		// Creed47's subscribers
+		seedSub(creed47, hanna, "annual", "active", 7000, 15, &art3)
+		seedSub(creed47, samuel, "monthly", "active", 700, 7, &art3)
+
+		// Seed historical paid-out settlement for Hanna (leaves remaining balance as pending payout!)
+		paidAt := now.AddDate(0, 0, -10)
+		db.Create(&models.WriterPayout{
+			WriterID:    hanna.ID,
+			AmountCents: 13500,
+			Status:      "paid",
+			PeriodLabel: "Previous Month Settlement",
+			PaidAt:      &paidAt,
+			CreatedAt:   paidAt,
+		})
+	}
+
+	// Seed sample NewsletterExports spread over last 14 days so PDF analytics has rich rows
+	var expCnt int64
+	db.Model(&models.NewsletterExport{}).Count(&expCnt)
+	if expCnt == 0 {
+		seedExport := func(u models.User, tpl models.PDFTemplate, title string, artIDs []uuid.UUID, size int, daysAgo int) {
+			created := now.AddDate(0, 0, -daysAgo)
+			db.Create(&models.NewsletterExport{
+				UserID:           u.ID,
+				TemplateID:       &tpl.ID,
+				TemplateName:     tpl.Name,
+				Title:            title,
+				ArticleIDsJSON:   mustJSON(artIDs),
+				TemplateSnapshot: tpl.ConfigJSON,
+				FileSizeBytes:    size,
+				CreatedAt:        created,
+			})
+		}
+		seedExport(mira, manuscriptTpl, "Sunday Slow Reading · Vol. 1", []uuid.UUID{art1.ID, art3.ID}, 168420, 9)
+		seedExport(dawit, addisTwoColTpl, "Roots & Horizons · Weekend Digest", []uuid.UUID{art4.ID, art5.ID}, 214800, 5)
+		seedExport(creed47, addisTwoColTpl, "Coffee Ceremony & Slow Writing", []uuid.UUID{art1.ID}, 132640, 2)
+	}
+
+	// Seed an initial audit log entry so Admin Audit Trail isn't empty
+	var auditCnt int64
+	db.Model(&models.AdminAuditLog{}).Count(&auditCnt)
+	if auditCnt == 0 {
+		db.Create(&models.AdminAuditLog{
+			AdminID:     creed47.ID,
+			Action:      "article.updated",
+			TargetType:  "article",
+			TargetID:    art1.ID.String(),
+			TargetLabel: art1.Title,
+			Details:     "boosted as Staff Pick",
+			CreatedAt:   now.Add(-18 * time.Hour),
+		})
+	}
+
+	// Keep circles.members_count accurately synced with real circle_members rows
+	var allCircles []models.Circle
+	db.Find(&allCircles)
+	for _, ci := range allCircles {
+		var realCnt int64
+		db.Model(&models.CircleMember{}).Where("circle_id = ?", ci.ID).Count(&realCnt)
+		if int(realCnt) != ci.MembersCount {
+			db.Model(&models.Circle{}).Where("id = ?", ci.ID).Update("members_count", int(realCnt))
+		}
+	}
 }
