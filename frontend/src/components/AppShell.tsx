@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookMarked,
+  ChevronDown,
   Compass,
   Download,
+  FileText,
   Home,
+  LayoutDashboard,
+  LogOut,
   PenSquare,
   Search,
   Shield,
@@ -29,9 +33,35 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, hasRole, canInstallPWA, installPWA } = useAuth();
+  const { user, hasRole, logout, canInstallPWA, installPWA } = useAuth();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [profileMenuOpen]);
+
+  const handleSignOut = async () => {
+    setProfileMenuOpen(false);
+    await logout();
+    router.push("/login");
+  };
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,18 +209,94 @@ export function AppShell({
                     Write
                   </Link>
                 )}
-                <Link
-                  href="/studio"
-                  className="hidden md:inline-flex items-center gap-2 rounded-full ring-2 ring-transparent hover:ring-[#B55029] transition pr-1"
-                  title={`${user.display_name} · Studio & Settings`}
-                >
-                  <UserAvatar name={user.display_name} avatarUrl={user.avatar_url} size="md" tone="indigo" />
-                  {user.is_admin && (
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#252E5B]/12 text-[#252E5B]">
-                      Admin
-                    </span>
+                <div className="relative" ref={profileMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setProfileMenuOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-full p-0.5 pr-1.5 ring-2 ring-transparent hover:ring-[#B55029] transition cursor-pointer"
+                    aria-label="Open profile menu"
+                    aria-expanded={profileMenuOpen}
+                  >
+                    <UserAvatar name={user.display_name} avatarUrl={user.avatar_url} size="md" tone="indigo" />
+                    {user.is_admin && (
+                      <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#252E5B]/12 text-[#252E5B]">
+                        Admin
+                      </span>
+                    )}
+                    <ChevronDown className="w-3.5 h-3.5 text-[#5C5349]" />
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FFFDF9] border border-[#1E1914]/20 shadow-lg py-2 z-50">
+                      <div className="px-4 py-2.5 border-b border-[#1E1914]/12">
+                        <p className="text-sm font-bold text-[#1E1914] truncate">{user.display_name}</p>
+                        <p className="text-xs text-[#5C5349] truncate">@{user.username}</p>
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {user.roles.map((r) => (
+                            <span
+                              key={r}
+                              className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full ${
+                                r === "admin"
+                                  ? "bg-[#252E5B] text-white"
+                                  : "bg-[#EFE7D6] text-[#1E1914]"
+                              }`}
+                            >
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="py-1">
+                        <Link
+                          href={`/u/${user.username}`}
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#1E1914] hover:bg-[#F6F0E4] transition"
+                        >
+                          <UserIcon className="w-4 h-4 text-[#5C5349]" />
+                          Your profile
+                        </Link>
+                        <Link
+                          href="/studio"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#1E1914] hover:bg-[#F6F0E4] transition"
+                        >
+                          <LayoutDashboard className="w-4 h-4 text-[#5C5349]" />
+                          Writer Studio &amp; Analytics
+                        </Link>
+                        <Link
+                          href="/studio/templates"
+                          onClick={() => setProfileMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[#1E1914] hover:bg-[#F6F0E4] transition"
+                        >
+                          <FileText className="w-4 h-4 text-[#5C5349]" />
+                          PDF Template Studio
+                        </Link>
+                        {user.is_admin && (
+                          <Link
+                            href="/admin"
+                            onClick={() => setProfileMenuOpen(false)}
+                            className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-[#252E5B] hover:bg-[#252E5B]/8 transition"
+                          >
+                            <Shield className="w-4 h-4 text-[#252E5B]" />
+                            Admin Command Center
+                          </Link>
+                        )}
+                      </div>
+
+                      <div className="pt-1 border-t border-[#1E1914]/12">
+                        <button
+                          type="button"
+                          onClick={handleSignOut}
+                          className="w-full text-left flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 transition cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4" />
+                          Sign out
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </Link>
+                </div>
               </>
             ) : (
               <div className="flex items-center gap-2">

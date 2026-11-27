@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Download, Lock } from "lucide-react";
+import { Download, Lock, LogOut } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -23,7 +23,7 @@ export default function PublicProfilePage() {
   const params = useParams();
   const username = String(params.username || "");
   const router = useRouter();
-  const { user: me } = useAuth();
+  const { user: me, logout } = useAuth();
 
   const [profile, setProfile] = useState<UserDTO | null>(null);
   const [articles, setArticles] = useState<ArticleCardDTO[]>([]);
@@ -137,9 +137,22 @@ export default function PublicProfilePage() {
                   {isFollowing ? "Following" : "Follow"}
                 </button>
               ) : (
-                <Link href="/studio" className="btn-outline">
-                  Edit profile
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link href="/studio" className="btn-outline">
+                    Edit profile
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logout();
+                      router.push("/login");
+                    }}
+                    className="btn-outline text-red-700 hover:bg-red-50"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Sign out
+                  </button>
+                </div>
               )}
             </div>
 

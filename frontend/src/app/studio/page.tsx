@@ -377,6 +377,18 @@ export default function StudioPage() {
             <Link href="/feed" className="text-xs text-[#E39A76] font-semibold px-1.5">
               Feed
             </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.push("/login");
+              }}
+              className="p-1.5 rounded-lg text-[#D4CBC0] hover:text-white cursor-pointer"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
         <div className="flex items-center gap-2 overflow-x-auto px-4 pb-3">

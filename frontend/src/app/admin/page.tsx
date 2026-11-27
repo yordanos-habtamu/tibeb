@@ -500,8 +500,19 @@ export default function AdminDashboardPage() {
               Studio
             </Link>
             <Link href="/feed" className="text-[#E39A76]">
-              Feed →
+              Feed
             </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.push("/login");
+              }}
+              className="inline-flex items-center gap-1 text-red-300 hover:text-white cursor-pointer"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
         <div className="flex items-center gap-2 overflow-x-auto px-4 pb-3">
