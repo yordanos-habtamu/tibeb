@@ -896,4 +896,148 @@ func seedDemoCatalog(db *gorm.DB, topicMap map[string]models.Topic, manuscriptTp
 			db.Model(&models.Circle{}).Where("id = ?", ci.ID).Update("members_count", int(realCnt))
 		}
 	}
+
+	// 9. Seed Payment Gateways, Global Payment Settings, Writer Payout Accounts & Initial Platform Settlement
+	var settingsCnt int64
+	db.Model(&models.PlatformPaymentSettings{}).Count(&settingsCnt)
+	if settingsCnt == 0 {
+		db.Create(&models.PlatformPaymentSettings{
+			ID:                      1,
+			PlatformFeeBps:          1000, // 10%
+			FlatFeeCents:            0,
+			DefaultCurrency:         "USD",
+			ExchangeRatesJSON:       mustJSON(map[string]float64{"USD": 1.0, "ETB": 125.0, "EUR": 0.92, "GBP": 0.79, "KES": 129.0, "NGN": 1550.0}),
+			AutoPayoutEnabled:       true,
+			PayoutCadence:           "instant",
+			PayoutHoldDays:          0,
+			MinPayoutCents:          500,
+			PlatformTreasuryName:    "Tibeb Platform Treasury",
+			PlatformTreasuryMethod:  "bank_settlement",
+			PlatformTreasuryAccount: "Merchant Settlement Account ••••4820",
+			AutoSweepPlatformFees:   true,
+			AllowFreeTier:           true,
+			AllowFoundingTier:       true,
+		})
+	}
+
+	// Only seed starter gateways when table is empty (Admin maintains full CRUD afterwards!)
+	var gwCnt int64
+	db.Model(&models.PaymentGateway{}).Count(&gwCnt)
+	if gwCnt == 0 {
+		starterGateways := []models.PaymentGateway{
+			{
+				Code:                    "sandbox",
+				ProviderType:            "sandbox",
+				DisplayName:             "Instant Demo Checkout",
+				Description:             "Instant simulated checkout & automated payout demo (Admin can disable or remove anytime).",
+				BadgeText:               "Instant",
+				AccentColor:             "#1B6B4F",
+				Enabled:                 true,
+				Mode:                    "test",
+				SortOrder:               1,
+				SupportsCheckout:        true,
+				SupportsPayouts:         true,
+				SupportsNativeSplit:     true,
+				SupportedCurrenciesJSON: mustJSON([]string{"USD"}),
+				PublicConfigJSON:        mustJSON(map[string]string{}),
+			},
+			{
+				Code:                    "manual-cbe-telebirr",
+				ProviderType:            "manual_bank",
+				DisplayName:             "CBE / Telebirr Bank Transfer",
+				Description:             "Pay in ETB via Commercial Bank of Ethiopia or Telebirr and submit your transfer reference.",
+				BadgeText:               "ETB Local",
+				AccentColor:             "#6D3354",
+				Enabled:                 true,
+				Mode:                    "live",
+				SortOrder:               2,
+				SupportsCheckout:        true,
+				SupportsPayouts:         false,
+				SupportsNativeSplit:     false,
+				SupportedCurrenciesJSON: mustJSON([]string{"ETB", "USD"}),
+				PublicConfigJSON: mustJSON(map[string]string{
+					"bank_name":           "Commercial Bank of Ethiopia (CBE)",
+					"account_name":        "Tibeb Publishing PLC",
+					"account_number":      "1000482910445",
+					"mobile_money_number": "+251 911 004 820 (Telebirr)",
+					"instructions":        "Transfer the shown ETB amount via CBE Mobile or Telebirr, then enter your transaction reference (e.g. FT26120...) below for fast verification.",
+				}),
+			},
+			{
+				Code:                    "chapa",
+				ProviderType:            "chapa",
+				DisplayName:             "Chapa (Telebirr · CBE · Cards)",
+				Description:             "Ethiopian & international cards, Telebirr, CBE Birr, and Amole with automated writer transfers.",
+				BadgeText:               "Ethiopia",
+				AccentColor:             "#252E5B",
+				Enabled:                 false,
+				Mode:                    "test",
+				SortOrder:               3,
+				SupportsCheckout:        true,
+				SupportsPayouts:         true,
+				SupportsNativeSplit:     true,
+				SupportedCurrenciesJSON: mustJSON([]string{"ETB", "USD"}),
+				PublicConfigJSON:        mustJSON(map[string]string{}),
+			},
+			{
+				Code:                    "stripe",
+				ProviderType:            "stripe",
+				DisplayName:             "Stripe (Cards & Apple Pay)",
+				Description:             "Global credit/debit cards & Apple Pay with Stripe Connect automatic revenue split.",
+				BadgeText:               "Global Cards",
+				AccentColor:             "#252E5B",
+				Enabled:                 false,
+				Mode:                    "test",
+				SortOrder:               4,
+				SupportsCheckout:        true,
+				SupportsPayouts:         true,
+				SupportsNativeSplit:     true,
+				SupportedCurrenciesJSON: mustJSON([]string{"USD", "EUR", "GBP"}),
+				PublicConfigJSON:        mustJSON(map[string]string{}),
+			},
+		}
+		for i := range starterGateways {
+			db.Create(&starterGateways[i])
+		}
+	}
+
+	// Seed WriterPayoutAccount rows so automated writer payouts work out of the box
+	ensurePayoutAcct := func(w models.User, method, bankName, masked, cur string) {
+		var a models.WriterPayoutAccount
+		if err := db.Where("writer_id = ?", w.ID).First(&a).Error; err != nil {
+			db.Create(&models.WriterPayoutAccount{
+				WriterID:            w.ID,
+				PayoutMethod:        method,
+				BankName:            bankName,
+				AccountHolderName:   w.DisplayName,
+				AccountNumberMasked: masked,
+				Currency:            cur,
+				AutoPayoutEnabled:   true,
+				Verified:            true,
+			})
+		}
+	}
+	ensurePayoutAcct(hanna, "sandbox", "CBE / Auto-Settlement", "1000••••4421", "USD")
+	ensurePayoutAcct(samuel, "sandbox", "Stripe Connect Auto", "acct••••8812", "USD")
+	ensurePayoutAcct(lina, "sandbox", "Telebirr Auto", "+251••••9901", "USD")
+	ensurePayoutAcct(creed47, "sandbox", "Tibeb Founder Account", "1000••••4820", "USD")
+
+	// Seed an initial PlatformSettlement entry representing historical platform fee collection
+	var platSetCnt int64
+	db.Model(&models.PlatformSettlement{}).Count(&platSetCnt)
+	if platSetCnt == 0 {
+		settledAt := now.AddDate(0, 0, -10)
+		db.Create(&models.PlatformSettlement{
+			GatewayCode:        "sandbox",
+			AmountCents:        2100,
+			Currency:           "USD",
+			SettlementType:     "auto_sweep",
+			DestinationLabel:   "Tibeb Platform Treasury (Merchant Settlement Account ••••4820)",
+			ProviderTransferID: "TIBEB-FEE-INITIAL",
+			Status:             "settled",
+			PeriodLabel:        "Previous Month · Platform Cut",
+			SettledAt:          &settledAt,
+			CreatedAt:          settledAt,
+		})
+	}
 }

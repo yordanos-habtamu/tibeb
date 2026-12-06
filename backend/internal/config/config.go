@@ -8,11 +8,12 @@ import (
 )
 
 type Config struct {
-	Port               string
-	Env                string
-	DatabaseURL        string
-	JWTSecret          string
-	FrontendURL        string
+	Port                 string
+	Env                  string
+	DatabaseURL          string
+	JWTSecret            string
+	PaymentEncryptionKey string
+	FrontendURL          string
 	BackendURL         string
 	AdminUsernames     map[string]bool
 	GoogleClientID     string
@@ -52,12 +53,14 @@ func Load() *Config {
 	backendURL := strings.TrimRight(getEnv("BACKEND_URL", "http://localhost:8080"), "/")
 	googleRedirect := getEnv("GOOGLE_REDIRECT_URL", backendURL+"/api/v1/auth/google/callback")
 
+	jwtSecret := getEnv("JWT_SECRET", "tibeb-dev-secret-change-me-in-production-32bytes")
 	return &Config{
-		Port:               getEnv("PORT", "8080"),
-		Env:                env,
-		DatabaseURL:        getEnv("DATABASE_URL", "postgres://creed47@localhost:5433/tibeb?sslmode=disable"),
-		JWTSecret:          getEnv("JWT_SECRET", "tibeb-dev-secret-change-me-in-production-32bytes"),
-		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:3000"), "/"),
+		Port:                 getEnv("PORT", "8080"),
+		Env:                  env,
+		DatabaseURL:          getEnv("DATABASE_URL", "postgres://creed47@localhost:5433/tibeb?sslmode=disable"),
+		JWTSecret:            jwtSecret,
+		PaymentEncryptionKey: getEnv("PAYMENT_ENCRYPTION_KEY", jwtSecret),
+		FrontendURL:          strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:3000"), "/"),
 		BackendURL:         backendURL,
 		AdminUsernames:     adminMap,
 		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),

@@ -9,6 +9,7 @@ import {
   Ban,
   BookOpen,
   CheckCircle2,
+  CreditCard,
   DollarSign,
   ExternalLink,
   Eye,
@@ -44,12 +45,14 @@ import {
   WriterAnalyticsPayload,
   WriterEarningsPayload,
 } from "@/lib/types";
+import { AdminPaymentsTab } from "@/components/AdminPaymentsTab";
 import { AnalyticsChart, formatUSD } from "@/components/AnalyticsChart";
 import { TibebBorderBand, UserAvatar } from "@/components/TibebBrand";
 
 type AdminTab =
   | "overview"
   | "writers"
+  | "payments"
   | "stories"
   | "users"
   | "community"
@@ -415,6 +418,7 @@ export default function AdminDashboardPage() {
   const navTabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: "overview", label: "Overview & KPIs", icon: LayoutDashboard },
     { id: "writers", label: "Writers & Earnings", icon: DollarSign },
+    { id: "payments", label: "Payment Gateways", icon: CreditCard },
     { id: "stories", label: "Stories & Boost", icon: BookOpen },
     { id: "users", label: "Users & Access", icon: Users },
     { id: "community", label: "Circles & Moderation", icon: MessageSquare },
@@ -1007,6 +1011,9 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         )}
+
+        {/* TAB 2B: ADMIN PAYMENT GATEWAYS & AUTOMATED PAYOUTS */}
+        {tab === "payments" && <AdminPaymentsTab onNotify={notify} />}
 
         {/* TAB 3: STORIES & MEDIUM-STYLE BOOST / MODERATION */}
         {tab === "stories" && (

@@ -12,6 +12,7 @@ import (
 	"github.com/tibeb/backend/internal/config"
 	"github.com/tibeb/backend/internal/middleware"
 	"github.com/tibeb/backend/internal/models"
+	"github.com/tibeb/backend/internal/services"
 	"gorm.io/gorm"
 )
 
@@ -19,8 +20,6 @@ type SubscriptionHandler struct {
 	DB  *gorm.DB
 	Cfg *config.Config
 }
-
-const platformFeeRate = 0.10 // Substack-style 10% platform fee
 
 func (h *SubscriptionHandler) GetWriterPlan(c *gin.Context) {
 	username := strings.ToLower(strings.TrimSpace(c.Param("username")))
@@ -153,20 +152,26 @@ func (h *SubscriptionHandler) SubscribeToWriter(c *gin.Context) {
 			}
 		}
 
-		// Record transaction for paid tiers (10% Tibeb platform fee, 90% writer net)
+		// Record transaction for paid tiers using Admin-configured platform fee settings
 		if priceCents > 0 {
-			fee := int(math.Round(float64(priceCents) * platformFeeRate))
-			net := priceCents - fee
+			settings := services.GetOrInitPaymentSettings(tx)
+			fee, net := services.ComputeFeeSplit(priceCents, settings.PlatformFeeBps, settings.FlatFeeCents)
+			cleared := now.AddDate(0, 0, settings.PayoutHoldDays)
 			t := models.SubscriptionTransaction{
 				SubscriptionID:   sub.ID,
 				WriterID:         writer.ID,
 				SubscriberID:     me.ID,
 				ArticleID:        srcArticleUUID,
 				Tier:             tier,
+				GatewayCode:      "sandbox",
+				GatewayName:      "Sandbox Demo",
+				Currency:         "USD",
+				SplitMode:        "platform_collect",
 				GrossCents:       priceCents,
 				PlatformFeeCents: fee,
 				WriterNetCents:   net,
 				Status:           "succeeded",
+				ClearedAt:        &cleared,
 				CreatedAt:        now,
 			}
 			if err := tx.Create(&t).Error; err != nil {
@@ -539,6 +544,10 @@ func BuildWriterEarningsPayload(db *gorm.DB, cfg *config.Config, writerID uuid.U
 			"id":                 t.ID.String(),
 			"subscriber":         ToUserDTO(cfg, &t.Subscriber, true),
 			"tier":               t.Tier,
+			"gateway_code":       t.GatewayCode,
+			"gateway_name":       t.GatewayName,
+			"currency":           t.Currency,
+			"split_mode":         t.SplitMode,
 			"gross_cents":        t.GrossCents,
 			"platform_fee_cents": t.PlatformFeeCents,
 			"writer_net_cents":   t.WriterNetCents,
@@ -561,8 +570,22 @@ func BuildWriterEarningsPayload(db *gorm.DB, cfg *config.Config, writerID uuid.U
 		pendingPayoutCents = 0
 	}
 
+	settings := services.GetOrInitPaymentSettings(db)
+	var payoutAcct models.WriterPayoutAccount
+	if err := db.Where("writer_id = ?", writerID).First(&payoutAcct).Error; err != nil {
+		payoutAcct = models.WriterPayoutAccount{
+			WriterID:          writerID,
+			PayoutMethod:      "sandbox",
+			AccountHolderName: writer.DisplayName,
+			Currency:          "USD",
+			AutoPayoutEnabled: true,
+			Verified:          true,
+		}
+	}
+
 	return gin.H{
-		"plan": plan,
+		"plan":           plan,
+		"payout_account": payoutAcct,
 		"summary": gin.H{
 			"arr_cents":            arrCents,
 			"mrr_cents":            mrrCents,
@@ -573,7 +596,10 @@ func BuildWriterEarningsPayload(db *gorm.DB, cfg *config.Config, writerID uuid.U
 			"pending_payout_cents": pendingPayoutCents,
 			"paid_subscribers":     paidSubs,
 			"free_subscribers":     freeSubs,
-			"platform_fee_percent": int(platformFeeRate * 100),
+			"platform_fee_percent": float64(settings.PlatformFeeBps) / 100.0,
+			"auto_payout_enabled":  settings.AutoPayoutEnabled,
+			"payout_cadence":       settings.PayoutCadence,
+			"min_payout_cents":     settings.MinPayoutCents,
 		},
 		"transactions": txnRows,
 		"payouts":      payouts,

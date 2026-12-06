@@ -70,6 +70,17 @@ export default function StudioPage() {
   const [foundingDollars, setFoundingDollars] = useState("150");
   const [planMsg, setPlanMsg] = useState("");
 
+  // Writer Automated Payout Account state
+  const [payoutMethod, setPayoutMethod] = useState("sandbox");
+  const [payoutAccountId, setPayoutAccountId] = useState("");
+  const [payoutBankCode, setPayoutBankCode] = useState("");
+  const [payoutBankName, setPayoutBankName] = useState("");
+  const [payoutHolder, setPayoutHolder] = useState("");
+  const [payoutAcctNum, setPayoutAcctNum] = useState("");
+  const [payoutCurrency, setPayoutCurrency] = useState("USD");
+  const [payoutAutoOn, setPayoutAutoOn] = useState(true);
+  const [payoutMsg, setPayoutMsg] = useState("");
+
   // Profile & Multi-role Settings state
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
@@ -109,6 +120,15 @@ export default function StudioPage() {
           setMonthlyDollars(String(Math.round((res.plan.monthly_price_cents || 500) / 100)));
           setAnnualDollars(String(Math.round((res.plan.annual_price_cents || 5000) / 100)));
           setFoundingDollars(String(Math.round((res.plan.founding_price_cents || 15000) / 100)));
+        }
+        if (res.payout_account) {
+          setPayoutMethod(res.payout_account.payout_method || "sandbox");
+          setPayoutAccountId(res.payout_account.provider_account_id || "");
+          setPayoutBankCode(res.payout_account.bank_code || "");
+          setPayoutBankName(res.payout_account.bank_name || "");
+          setPayoutHolder(res.payout_account.account_holder_name || "");
+          setPayoutCurrency(res.payout_account.currency || "USD");
+          setPayoutAutoOn(res.payout_account.auto_payout_enabled);
         }
       })
       .catch(() => {});
@@ -195,6 +215,27 @@ export default function StudioPage() {
       }),
     });
     setPlanMsg("Subscription tiers saved!");
+    loadEarnings();
+  };
+
+  const handleSavePayoutAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPayoutMsg("");
+    await apiFetch("/studio/payout-account", {
+      method: "PATCH",
+      body: JSON.stringify({
+        payout_method: payoutMethod,
+        provider_account_id: payoutAccountId,
+        bank_code: payoutBankCode,
+        bank_name: payoutBankName,
+        account_holder_name: payoutHolder,
+        account_number: payoutAcctNum,
+        currency: payoutCurrency,
+        auto_payout_enabled: payoutAutoOn,
+      }),
+    });
+    setPayoutAcctNum("");
+    setPayoutMsg("Automated payout destination saved!");
     loadEarnings();
   };
 
@@ -982,6 +1023,133 @@ export default function StudioPage() {
                   </button>
                 </form>
 
+                {/* Automated Payout Destination Setup */}
+                <form onSubmit={handleSavePayoutAccount} className="tibeb-card p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-xl font-bold">
+                        Automated Payout Account
+                      </h2>
+                      <p className="text-xs text-[#5C5349]">
+                        Your net share ({Math.max(0, 100 - (earnings.summary.platform_fee_percent || 10))}%) is disbursed automatically ({earnings.summary.payout_cadence || "instant"} cadence · min{" "}
+                        {formatUSD(earnings.summary.min_payout_cents || 500, false)}).
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={payoutAutoOn}
+                        onChange={(e) => setPayoutAutoOn(e.target.checked)}
+                        className="w-4 h-4 accent-[#B55029]"
+                      />
+                      Auto-payouts active
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Payout Rail
+                      </label>
+                      <select
+                        value={payoutMethod}
+                        onChange={(e) => setPayoutMethod(e.target.value)}
+                        className="tibeb-input !min-h-[42px] !text-sm"
+                      >
+                        <option value="sandbox">Instant Auto-Payout (Demo)</option>
+                        <option value="stripe_connect">Stripe Connect Account</option>
+                        <option value="chapa_bank">Ethiopian Bank (Chapa Transfer)</option>
+                        <option value="telebirr">Telebirr Mobile Wallet</option>
+                        <option value="paypal">PayPal Payouts Email</option>
+                        <option value="flutterwave_bank">Flutterwave Bank / M-Pesa</option>
+                        <option value="paystack_bank">Paystack Transfer Recipient</option>
+                        <option value="bank_wire">Direct Bank Account</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Account Holder Name
+                      </label>
+                      <input
+                        value={payoutHolder}
+                        onChange={(e) => setPayoutHolder(e.target.value)}
+                        className="tibeb-input !min-h-[42px] !text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Payout Currency
+                      </label>
+                      <select
+                        value={payoutCurrency}
+                        onChange={(e) => setPayoutCurrency(e.target.value)}
+                        className="tibeb-input !min-h-[42px] !text-sm font-mono"
+                      >
+                        <option value="USD">USD</option>
+                        <option value="ETB">ETB</option>
+                        <option value="EUR">EUR</option>
+                        <option value="GBP">GBP</option>
+                        <option value="KES">KES</option>
+                        <option value="NGN">NGN</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Connect / Subaccount / PayPal ID
+                      </label>
+                      <input
+                        value={payoutAccountId}
+                        onChange={(e) => setPayoutAccountId(e.target.value)}
+                        placeholder="acct_... / subacct / you@paypal.com"
+                        className="tibeb-input !min-h-[42px] !text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Bank Name / Code
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          value={payoutBankName}
+                          onChange={(e) => setPayoutBankName(e.target.value)}
+                          placeholder="e.g. CBE"
+                          className="tibeb-input !min-h-[42px] !text-xs"
+                        />
+                        <input
+                          value={payoutBankCode}
+                          onChange={(e) => setPayoutBankCode(e.target.value)}
+                          placeholder="Code"
+                          className="tibeb-input !min-h-[42px] !text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-[#5C5349] mb-1">
+                        Account / Telebirr Number
+                      </label>
+                      <input
+                        type="password"
+                        value={payoutAcctNum}
+                        onChange={(e) => setPayoutAcctNum(e.target.value)}
+                        placeholder={
+                          earnings.payout_account?.account_number_masked
+                            ? `Saved: ${earnings.payout_account.account_number_masked}`
+                            : "Enter account or phone number"
+                        }
+                        className="tibeb-input !min-h-[42px] !text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {payoutMsg && <p className="text-sm font-semibold text-emerald-800">{payoutMsg}</p>}
+                  <button type="submit" className="btn-ink !min-h-[42px] text-sm">
+                    Save payout account
+                  </button>
+                </form>
+
                 {/* Transactions & Payouts Ledgers */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                   <div className="lg:col-span-8 tibeb-card p-6">
@@ -990,13 +1158,15 @@ export default function StudioPage() {
                       <p className="text-sm text-[#5C5349]">No paid transactions yet.</p>
                     ) : (
                       <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left min-w-[520px]">
+                        <table className="w-full text-sm text-left min-w-[540px]">
                           <thead className="border-b border-[#1E1914]/15 text-[11px] uppercase tracking-wider text-[#5C5349]">
                             <tr>
                               <th className="py-2 pr-3">Subscriber</th>
-                              <th className="py-2 px-2">Tier</th>
+                              <th className="py-2 px-2">Tier &amp; Method</th>
                               <th className="py-2 px-2 text-right">Gross</th>
-                              <th className="py-2 px-2 text-right">Fee (10%)</th>
+                              <th className="py-2 px-2 text-right">
+                                Fee ({earnings.summary.platform_fee_percent}%)
+                              </th>
                               <th className="py-2 pl-2 text-right">Your Net</th>
                             </tr>
                           </thead>
@@ -1012,7 +1182,12 @@ export default function StudioPage() {
                                     {t.article_title && ` · ${t.article_title}`}
                                   </p>
                                 </td>
-                                <td className="py-2.5 px-2 capitalize font-medium">{t.tier}</td>
+                                <td className="py-2.5 px-2">
+                                  <span className="capitalize font-medium block">{t.tier}</span>
+                                  <span className="text-[10px] font-mono text-[#7A7065]">
+                                    {t.gateway_name || t.gateway_code || "sandbox"}
+                                  </span>
+                                </td>
                                 <td className="py-2.5 px-2 text-right">
                                   {formatUSD(t.gross_cents)}
                                 </td>
@@ -1031,27 +1206,43 @@ export default function StudioPage() {
                   </div>
 
                   <div className="lg:col-span-4 tibeb-card p-6">
-                    <h2 className="font-display text-xl font-bold mb-4">Payout History</h2>
+                    <h2 className="font-display text-xl font-bold mb-4">Automated Payouts</h2>
                     {earnings.payouts.length === 0 ? (
                       <p className="text-sm text-[#5C5349]">
-                        No payouts settled yet. Pending balance settles monthly via platform admin.
+                        No payouts settled yet. Automatic payouts run once your cleared balance meets the minimum threshold.
                       </p>
                     ) : (
                       <div className="divide-y divide-[#1E1914]/12">
                         {earnings.payouts.map((p) => (
                           <div key={p.id} className="py-3 flex items-center justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold">{p.period_label || "Settlement"}</p>
-                              <p className="text-[11px] text-[#7A7065]">
-                                {new Date(p.paid_at || p.created_at).toLocaleDateString()}
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold truncate">
+                                {p.period_label || "Auto Payout"}
                               </p>
+                              <p className="text-[11px] text-[#7A7065] truncate">
+                                {new Date(p.paid_at || p.created_at).toLocaleDateString()}
+                                {p.destination_summary && ` · ${p.destination_summary}`}
+                              </p>
+                              {p.provider_transfer_id && (
+                                <p className="text-[10px] font-mono text-[#7A7065] truncate">
+                                  {p.provider_transfer_id}
+                                </p>
+                              )}
                             </div>
-                            <div className="text-right">
+                            <div className="text-right shrink-0">
                               <p className="font-bold text-emerald-800">
                                 {formatUSD(p.amount_cents)}
                               </p>
-                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                {p.status}
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                  p.status === "paid"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : p.status === "failed"
+                                    ? "bg-red-100 text-red-800"
+                                    : "bg-amber-100 text-amber-900"
+                                }`}
+                              >
+                                {p.mode || "auto"} · {p.status}
                               </span>
                             </div>
                           </div>

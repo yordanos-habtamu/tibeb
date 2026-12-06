@@ -288,6 +288,10 @@ export interface SubscriptionTransactionRow {
   writer?: UserDTO;
   subscriber: UserDTO;
   tier: string;
+  gateway_code?: string;
+  gateway_name?: string;
+  currency?: string;
+  split_mode?: string;
   gross_cents: number;
   platform_fee_cents: number;
   writer_net_cents: number;
@@ -300,14 +304,34 @@ export interface WriterPayoutDTO {
   id: string;
   writer_id: string;
   amount_cents: number;
-  status: "paid" | "scheduled";
+  currency?: string;
+  mode?: "automatic" | "manual";
+  gateway_code?: string;
+  destination_summary?: string;
+  provider_transfer_id?: string;
+  status: "paid" | "processing" | "failed" | "scheduled";
+  failure_reason?: string;
   period_label: string;
   paid_at?: string | null;
   created_at: string;
 }
 
+export interface WriterPayoutAccountDTO {
+  writer_id: string;
+  payout_method: string;
+  provider_account_id: string;
+  bank_code: string;
+  bank_name: string;
+  account_holder_name: string;
+  account_number_masked: string;
+  currency: string;
+  auto_payout_enabled: boolean;
+  verified: boolean;
+}
+
 export interface WriterEarningsPayload {
   plan: WriterSubscriptionPlanDTO;
+  payout_account?: WriterPayoutAccountDTO;
   summary: {
     arr_cents: number;
     mrr_cents: number;
@@ -319,6 +343,9 @@ export interface WriterEarningsPayload {
     paid_subscribers: number;
     free_subscribers: number;
     platform_fee_percent: number;
+    auto_payout_enabled?: boolean;
+    payout_cadence?: string;
+    min_payout_cents?: number;
   };
   transactions: SubscriptionTransactionRow[];
   payouts: WriterPayoutDTO[];
@@ -460,4 +487,194 @@ export interface AdminAuditLogRow {
   target_label: string;
   details: string;
   created_at: string;
+}
+
+export type PaymentProviderType =
+  | "stripe"
+  | "chapa"
+  | "paypal"
+  | "flutterwave"
+  | "paystack"
+  | "manual_bank"
+  | "custom_http"
+  | "sandbox";
+
+export interface PublicPaymentMethodDTO {
+  id: string;
+  code: string;
+  provider_type: PaymentProviderType;
+  display_name: string;
+  description: string;
+  badge_text: string;
+  accent_color: string;
+  mode: "test" | "live";
+  supported_currencies: string[];
+  public_config: {
+    public_key?: string;
+    bank_name?: string;
+    account_name?: string;
+    account_number?: string;
+    mobile_money_number?: string;
+    instructions?: string;
+  };
+}
+
+export interface PublicPaymentSettingsDTO {
+  platform_fee_percent: number;
+  writer_share_percent: number;
+  default_currency: string;
+  exchange_rates: Record<string, number>;
+  paywall_headline: string;
+  paywall_footer_note: string;
+  allow_free_tier: boolean;
+  allow_founding_tier: boolean;
+}
+
+export interface AdminPaymentGatewayDTO {
+  id: string;
+  code: string;
+  provider_type: PaymentProviderType;
+  display_name: string;
+  description: string;
+  badge_text: string;
+  accent_color: string;
+  logo_url: string;
+  enabled: boolean;
+  mode: "test" | "live";
+  sort_order: number;
+  supports_checkout: boolean;
+  supports_payouts: boolean;
+  supports_native_split: boolean;
+  supported_currencies: string[];
+  public_config: {
+    public_key?: string;
+    client_id?: string;
+    bank_name?: string;
+    account_name?: string;
+    account_number?: string;
+    mobile_money_number?: string;
+    instructions?: string;
+    custom_init_url?: string;
+    custom_verify_url?: string;
+    custom_payout_url?: string;
+    custom_auth_header?: string;
+    custom_url_json_path?: string;
+    webhook_sig_header?: string;
+  };
+  webhook_url: string;
+  secrets_status: {
+    has_secret_key: boolean;
+    secret_key_masked: string;
+    has_webhook_secret: boolean;
+    webhook_masked: string;
+    has_client_secret: boolean;
+    client_secret_masked: string;
+    has_payout_api_key: boolean;
+    payout_key_masked: string;
+  };
+  last_tested_at?: string | null;
+  last_test_status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminPaymentSettingsDTO {
+  id: number;
+  platform_fee_bps: number;
+  flat_fee_cents: number;
+  default_currency: string;
+  auto_payout_enabled: boolean;
+  payout_cadence: "instant" | "daily" | "weekly" | "monthly";
+  payout_hold_days: number;
+  min_payout_cents: number;
+  platform_treasury_name: string;
+  platform_treasury_method: string;
+  platform_treasury_account: string;
+  auto_sweep_platform_fees: boolean;
+  paywall_headline: string;
+  paywall_footer_note: string;
+  allow_free_tier: boolean;
+  allow_founding_tier: boolean;
+}
+
+export interface PendingManualCheckoutRow {
+  id: string;
+  reference: string;
+  gateway_code: string;
+  gateway_name: string;
+  tier: string;
+  currency: string;
+  amount_minor: number;
+  amount_usd_cents: number;
+  manual_reference: string;
+  manual_receipt_url: string;
+  status: string;
+  writer: UserDTO;
+  subscriber: UserDTO;
+  created_at: string;
+}
+
+export interface PlatformSettlementDTO {
+  id: string;
+  gateway_code: string;
+  amount_cents: number;
+  currency: string;
+  settlement_type: string;
+  destination_label: string;
+  provider_transfer_id: string;
+  status: string;
+  period_label: string;
+  settled_at?: string | null;
+  created_at: string;
+}
+
+export interface AdminPlatformRevenuePayload {
+  summary: {
+    total_gross_cents: number;
+    platform_fees_earned: number;
+    platform_settled_cents: number;
+    platform_available_cents: number;
+    writer_net_earned_cents: number;
+    writer_paid_out_cents: number;
+    writer_pending_cents: number;
+    writer_failed_payouts: number;
+    treasury_name: string;
+    treasury_account: string;
+    auto_payout_enabled: boolean;
+    payout_cadence: string;
+  };
+  by_gateway: {
+    gateway_code: string;
+    gateway_name: string;
+    tx_count: number;
+    gross_cents: number;
+    fee_cents: number;
+    net_cents: number;
+  }[];
+  settlements: PlatformSettlementDTO[];
+  writer_payouts: {
+    id: string;
+    writer: UserDTO;
+    amount_cents: number;
+    mode: string;
+    gateway_code: string;
+    destination_summary: string;
+    provider_transfer_id: string;
+    status: string;
+    failure_reason: string;
+    period_label: string;
+    paid_at?: string | null;
+    created_at: string;
+  }[];
+}
+
+export interface PaymentWebhookEventDTO {
+  id: string;
+  gateway_code: string;
+  event_type: string;
+  provider_ref: string;
+  signature_valid: boolean;
+  status: string;
+  error_message: string;
+  received_at: string;
 }
