@@ -420,10 +420,11 @@ func (ws *WriterSubscription) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// SubscriptionTransaction logs each paid subscription payment with Substack-style 10% platform fee split.
+// SubscriptionTransaction logs each paid subscription payment with dynamic platform fee split.
 type SubscriptionTransaction struct {
 	ID               uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
 	SubscriptionID   uuid.UUID  `gorm:"type:uuid;index;not null" json:"subscription_id"`
+	CheckoutID       *uuid.UUID `gorm:"type:uuid;index" json:"checkout_id,omitempty"`
 	WriterID         uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
 	Writer           User       `gorm:"foreignKey:WriterID" json:"-"`
 	SubscriberID     uuid.UUID  `gorm:"type:uuid;index;not null" json:"subscriber_id"`
@@ -431,10 +432,16 @@ type SubscriptionTransaction struct {
 	ArticleID        *uuid.UUID `gorm:"type:uuid;index" json:"article_id"`
 	Article          *Article   `gorm:"foreignKey:ArticleID" json:"-"`
 	Tier             string     `gorm:"size:24;not null" json:"tier"` // monthly | annual | founding
+	GatewayCode      string     `gorm:"size:64;default:'sandbox';not null" json:"gateway_code"`
+	GatewayName      string     `gorm:"size:120;default:'Sandbox Demo';not null" json:"gateway_name"`
+	ProviderRef      string     `gorm:"size:160;default:''" json:"provider_ref"`
+	Currency         string     `gorm:"size:8;default:'USD';not null" json:"currency"`
+	SplitMode        string     `gorm:"size:24;default:'platform_collect';not null" json:"split_mode"` // native_split | platform_collect
 	GrossCents       int        `gorm:"not null" json:"gross_cents"`
-	PlatformFeeCents int        `gorm:"not null" json:"platform_fee_cents"` // 10% Tibeb platform fee
-	WriterNetCents   int        `gorm:"not null" json:"writer_net_cents"`   // 90% writer earnings
+	PlatformFeeCents int        `gorm:"not null" json:"platform_fee_cents"`
+	WriterNetCents   int        `gorm:"not null" json:"writer_net_cents"`
 	Status           string     `gorm:"size:24;default:'succeeded';not null" json:"status"` // succeeded | refunded
+	ClearedAt        *time.Time `json:"cleared_at"`
 	CreatedAt        time.Time  `gorm:"index" json:"created_at"`
 }
 
@@ -445,21 +452,184 @@ func (st *SubscriptionTransaction) BeforeCreate(tx *gorm.DB) error {
 	return nil
 }
 
-// WriterPayout tracks settlements paid out to writers by the platform.
+// WriterPayout tracks automatic and manual settlements paid out to writers.
 type WriterPayout struct {
-	ID          uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
-	WriterID    uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
-	Writer      User       `gorm:"foreignKey:WriterID" json:"-"`
-	AmountCents int        `gorm:"not null" json:"amount_cents"`
-	Status      string     `gorm:"size:24;default:'paid';not null" json:"status"` // paid | scheduled
-	PeriodLabel string     `gorm:"size:80;default:''" json:"period_label"`
-	PaidAt      *time.Time `json:"paid_at"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID                 uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	WriterID           uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
+	Writer             User       `gorm:"foreignKey:WriterID" json:"-"`
+	AmountCents        int        `gorm:"not null" json:"amount_cents"`
+	Currency           string     `gorm:"size:8;default:'USD';not null" json:"currency"`
+	Mode               string     `gorm:"size:24;default:'automatic';not null" json:"mode"` // automatic | manual
+	GatewayCode        string     `gorm:"size:64;default:'sandbox';not null" json:"gateway_code"`
+	DestinationSummary string     `gorm:"size:200;default:''" json:"destination_summary"`
+	ProviderTransferID string     `gorm:"size:160;default:''" json:"provider_transfer_id"`
+	Status             string     `gorm:"size:24;default:'paid';not null" json:"status"` // paid | processing | failed | scheduled
+	FailureReason      string     `gorm:"type:text;default:''" json:"failure_reason"`
+	Attempts           int        `gorm:"default:1;not null" json:"attempts"`
+	PeriodLabel        string     `gorm:"size:80;default:''" json:"period_label"`
+	PaidAt             *time.Time `json:"paid_at"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 func (wp *WriterPayout) BeforeCreate(tx *gorm.DB) error {
 	if wp.ID == uuid.Nil {
 		wp.ID = uuid.New()
+	}
+	return nil
+}
+
+// PlatformPaymentSettings is a singleton table controlled by Admin for platform fees, currencies, auto-payouts & treasury.
+type PlatformPaymentSettings struct {
+	ID                      uint           `gorm:"primaryKey" json:"id"`
+	PlatformFeeBps          int            `gorm:"default:1000;not null" json:"platform_fee_bps"` // 1000 = 10.0%
+	FlatFeeCents            int            `gorm:"default:0;not null" json:"flat_fee_cents"`
+	DefaultCurrency         string         `gorm:"size:8;default:'USD';not null" json:"default_currency"`
+	ExchangeRatesJSON       datatypes.JSON `gorm:"type:jsonb;not null" json:"exchange_rates"`
+	AutoPayoutEnabled       bool           `gorm:"default:true;not null" json:"auto_payout_enabled"`
+	PayoutCadence           string         `gorm:"size:24;default:'instant';not null" json:"payout_cadence"` // instant | daily | weekly | monthly
+	PayoutHoldDays          int            `gorm:"default:0;not null" json:"payout_hold_days"`
+	MinPayoutCents          int            `gorm:"default:500;not null" json:"min_payout_cents"`
+	PlatformTreasuryName    string         `gorm:"size:120;default:'Tibeb Main Treasury'" json:"platform_treasury_name"`
+	PlatformTreasuryMethod  string         `gorm:"size:48;default:'bank_settlement'" json:"platform_treasury_method"`
+	PlatformTreasuryAccount string         `gorm:"size:200;default:'CBE / Merchant Settlement ••••4820'" json:"platform_treasury_account"`
+	AutoSweepPlatformFees   bool           `gorm:"default:true;not null" json:"auto_sweep_platform_fees"`
+	PaywallHeadline         string         `gorm:"size:240;default:''" json:"paywall_headline"`
+	PaywallFooterNote       string         `gorm:"size:300;default:''" json:"paywall_footer_note"`
+	AllowFreeTier           bool           `gorm:"default:true;not null" json:"allow_free_tier"`
+	AllowFoundingTier       bool           `gorm:"default:true;not null" json:"allow_founding_tier"`
+	UpdatedAt               time.Time      `json:"updated_at"`
+}
+
+// PaymentGateway stores each Admin-maintained payment provider and its AES-256-GCM encrypted API keys.
+type PaymentGateway struct {
+	ID                      uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
+	Code                    string         `gorm:"size:64;uniqueIndex;not null" json:"code"`
+	ProviderType            string         `gorm:"size:32;index;not null" json:"provider_type"` // stripe | chapa | paypal | flutterwave | paystack | manual_bank | custom_http | sandbox
+	DisplayName             string         `gorm:"size:120;not null" json:"display_name"`
+	Description             string         `gorm:"type:text;default:''" json:"description"`
+	BadgeText               string         `gorm:"size:64;default:''" json:"badge_text"`
+	AccentColor             string         `gorm:"size:16;default:'#252E5B'" json:"accent_color"`
+	LogoURL                 string         `gorm:"type:text;default:''" json:"logo_url"`
+	Enabled                 bool           `gorm:"default:false;not null" json:"enabled"`
+	Mode                    string         `gorm:"size:16;default:'test';not null" json:"mode"` // test | live
+	SortOrder               int            `gorm:"default:10;not null" json:"sort_order"`
+	SupportsCheckout        bool           `gorm:"default:true;not null" json:"supports_checkout"`
+	SupportsPayouts         bool           `gorm:"default:false;not null" json:"supports_payouts"`
+	SupportsNativeSplit     bool           `gorm:"default:false;not null" json:"supports_native_split"`
+	SupportedCurrenciesJSON datatypes.JSON `gorm:"type:jsonb;not null" json:"supported_currencies"`
+	PublicConfigJSON        datatypes.JSON `gorm:"type:jsonb;not null" json:"public_config"`
+	EncryptedSecrets        string         `gorm:"type:text;default:''" json:"-"`
+	LastTestedAt            *time.Time     `json:"last_tested_at"`
+	LastTestStatus          string         `gorm:"size:240;default:''" json:"last_test_status"`
+	CreatedAt               time.Time      `json:"created_at"`
+	UpdatedAt               time.Time      `json:"updated_at"`
+}
+
+func (pg *PaymentGateway) BeforeCreate(tx *gorm.DB) error {
+	if pg.ID == uuid.Nil {
+		pg.ID = uuid.New()
+	}
+	return nil
+}
+
+// WriterPayoutAccount stores each writer's connected account / bank / mobile wallet for automatic payouts.
+type WriterPayoutAccount struct {
+	WriterID                uuid.UUID `gorm:"type:uuid;primaryKey" json:"writer_id"`
+	Writer                  User      `gorm:"foreignKey:WriterID;constraint:OnDelete:CASCADE" json:"-"`
+	PayoutMethod            string    `gorm:"size:32;default:'sandbox';not null" json:"payout_method"` // stripe_connect | chapa_bank | telebirr | paypal | flutterwave_bank | paystack_bank | bank_wire | sandbox
+	ProviderAccountID       string    `gorm:"size:160;default:''" json:"provider_account_id"`
+	BankCode                string    `gorm:"size:64;default:''" json:"bank_code"`
+	BankName                string    `gorm:"size:120;default:''" json:"bank_name"`
+	AccountHolderName       string    `gorm:"size:140;default:''" json:"account_holder_name"`
+	AccountNumberMasked     string    `gorm:"size:64;default:''" json:"account_number_masked"`
+	EncryptedAccountDetails string    `gorm:"type:text;default:''" json:"-"`
+	Currency                string    `gorm:"size:8;default:'USD';not null" json:"currency"`
+	AutoPayoutEnabled       bool      `gorm:"default:true;not null" json:"auto_payout_enabled"`
+	Verified                bool      `gorm:"default:true;not null" json:"verified"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
+}
+
+// PaymentCheckout tracks every payment attempt from creation through provider webhook/callback or manual review.
+type PaymentCheckout struct {
+	ID               uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	Reference        string     `gorm:"size:80;uniqueIndex;not null" json:"reference"`
+	GatewayID        *uuid.UUID `gorm:"type:uuid;index" json:"gateway_id"`
+	GatewayCode      string     `gorm:"size:64;index;not null" json:"gateway_code"`
+	GatewayName      string     `gorm:"size:120;not null" json:"gateway_name"`
+	ProviderType     string     `gorm:"size:32;not null" json:"provider_type"`
+	WriterID         uuid.UUID  `gorm:"type:uuid;index;not null" json:"writer_id"`
+	Writer           User       `gorm:"foreignKey:WriterID" json:"-"`
+	SubscriberID     uuid.UUID  `gorm:"type:uuid;index;not null" json:"subscriber_id"`
+	Subscriber       User       `gorm:"foreignKey:SubscriberID" json:"-"`
+	SourceArticleID  *uuid.UUID `gorm:"type:uuid" json:"source_article_id"`
+	Tier             string     `gorm:"size:24;not null" json:"tier"`
+	Currency         string     `gorm:"size:8;default:'USD';not null" json:"currency"`
+	AmountMinor      int        `gorm:"not null" json:"amount_minor"`
+	AmountUSDCents   int        `gorm:"not null" json:"amount_usd_cents"`
+	PlatformFeeBps   int        `gorm:"not null" json:"platform_fee_bps"`
+	FlatFeeCents     int        `gorm:"default:0;not null" json:"flat_fee_cents"`
+	SplitMode        string     `gorm:"size:24;default:'platform_collect';not null" json:"split_mode"`
+	Status           string     `gorm:"size:24;index;default:'pending';not null" json:"status"` // pending | pending_review | succeeded | failed | canceled | refunded
+	ProviderRef      string     `gorm:"size:160;default:''" json:"provider_ref"`
+	CheckoutURL      string     `gorm:"type:text;default:''" json:"checkout_url"`
+	ManualReference  string     `gorm:"size:160;default:''" json:"manual_reference"`
+	ManualReceiptURL string     `gorm:"type:text;default:''" json:"manual_receipt_url"`
+	ReviewNote       string     `gorm:"type:text;default:''" json:"review_note"`
+	ReviewedBy       *uuid.UUID `gorm:"type:uuid" json:"reviewed_by"`
+	CompletedAt      *time.Time `json:"completed_at"`
+	CreatedAt        time.Time  `gorm:"index" json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+func (pc *PaymentCheckout) BeforeCreate(tx *gorm.DB) error {
+	if pc.ID == uuid.Nil {
+		pc.ID = uuid.New()
+	}
+	return nil
+}
+
+// PlatformSettlement records platform fee payouts received into OUR platform treasury account.
+type PlatformSettlement struct {
+	ID                 uuid.UUID  `gorm:"type:uuid;primaryKey" json:"id"`
+	GatewayCode        string     `gorm:"size:64;not null" json:"gateway_code"`
+	AmountCents        int        `gorm:"not null" json:"amount_cents"`
+	Currency           string     `gorm:"size:8;default:'USD';not null" json:"currency"`
+	SettlementType     string     `gorm:"size:32;default:'auto_sweep';not null" json:"settlement_type"` // native_split | auto_sweep | manual_sweep
+	DestinationLabel   string     `gorm:"size:200;default:''" json:"destination_label"`
+	ProviderTransferID string     `gorm:"size:160;default:''" json:"provider_transfer_id"`
+	Status             string     `gorm:"size:24;default:'settled';not null" json:"status"` // settled | pending
+	PeriodLabel        string     `gorm:"size:80;default:''" json:"period_label"`
+	SettledAt          *time.Time `json:"settled_at"`
+	CreatedAt          time.Time  `gorm:"index" json:"created_at"`
+}
+
+func (ps *PlatformSettlement) BeforeCreate(tx *gorm.DB) error {
+	if ps.ID == uuid.Nil {
+		ps.ID = uuid.New()
+	}
+	return nil
+}
+
+// PaymentWebhookEvent logs incoming provider webhooks for security auditing and debugging.
+type PaymentWebhookEvent struct {
+	ID             uuid.UUID      `gorm:"type:uuid;primaryKey" json:"id"`
+	GatewayCode    string         `gorm:"size:64;index;not null" json:"gateway_code"`
+	EventType      string         `gorm:"size:80;default:''" json:"event_type"`
+	ProviderRef    string         `gorm:"size:160;default:''" json:"provider_ref"`
+	SignatureValid bool           `gorm:"default:false;not null" json:"signature_valid"`
+	Status         string         `gorm:"size:32;default:'received';not null" json:"status"` // processed | ignored | rejected | error
+	ErrorMessage   string         `gorm:"type:text;default:''" json:"error_message"`
+	PayloadJSON    datatypes.JSON `gorm:"type:jsonb" json:"payload_json"`
+	ReceivedAt     time.Time      `gorm:"index" json:"received_at"`
+}
+
+func (we *PaymentWebhookEvent) BeforeCreate(tx *gorm.DB) error {
+	if we.ID == uuid.Nil {
+		we.ID = uuid.New()
+	}
+	if we.ReceivedAt.IsZero() {
+		we.ReceivedAt = time.Now()
 	}
 	return nil
 }

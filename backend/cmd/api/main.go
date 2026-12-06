@@ -75,6 +75,7 @@ func main() {
 	mediaH := &handlers.MediaHandler{Storage: store, Cfg: cfg}
 	adminH := &handlers.AdminHandler{DB: db, Cfg: cfg}
 	subH := &handlers.SubscriptionHandler{DB: db, Cfg: cfg}
+	payH := &handlers.PaymentHandler{DB: db, Cfg: cfg}
 
 	api := r.Group("/api/v1")
 	{
@@ -87,11 +88,14 @@ func main() {
 		api.POST("/auth/reset-password", authH.ResetPassword)
 		api.GET("/auth/google", authH.GoogleLogin)
 		api.GET("/auth/google/callback", authH.GoogleCallback)
+		api.POST("/payments/webhooks/:code", payH.HandleWebhook)
 
 		// Public + Optional-Auth Discovery
 		opt := api.Group("", middleware.OptionalAuth(db, cfg))
 		{
 			opt.GET("/topics", userH.ListTopics)
+			opt.GET("/payments/methods", payH.ListPublicMethods)
+			opt.GET("/payments/checkouts/:reference", payH.VerifyCheckout)
 			opt.GET("/feed", articleH.GetFeed)
 			opt.GET("/articles", articleH.GetFeed)
 			opt.GET("/articles/:id", articleH.GetBySlug)
@@ -125,6 +129,9 @@ func main() {
 			authed.GET("/studio/analytics", subH.GetWriterAnalytics)
 			authed.GET("/studio/earnings", subH.GetWriterEarnings)
 			authed.PATCH("/studio/plan", subH.UpdateWriterPlan)
+			authed.GET("/studio/payout-account", payH.GetMyPayoutAccount)
+			authed.PATCH("/studio/payout-account", payH.UpdateMyPayoutAccount)
+			authed.POST("/payments/checkout", payH.StartCheckout)
 
 			authed.POST("/users/:username/follow", userH.ToggleFollow)
 			authed.POST("/writers/:username/subscribe", subH.SubscribeToWriter)
@@ -206,6 +213,23 @@ func main() {
 				admin.POST("/topics", adminH.CreateTopic)
 				admin.DELETE("/topics/:id", adminH.DeleteTopic)
 				admin.GET("/audit-logs", adminH.AuditLogs)
+
+				// Admin Payment Gateways (Full CRUD + Encrypted Keys + Automated Payouts + Platform Treasury)
+				admin.GET("/payments/settings", payH.GetSettings)
+				admin.PATCH("/payments/settings", payH.UpdateSettings)
+				admin.GET("/payments/gateways", payH.AdminListGateways)
+				admin.POST("/payments/gateways", payH.AdminCreateGateway)
+				admin.PATCH("/payments/gateways/:id", payH.AdminUpdateGateway)
+				admin.DELETE("/payments/gateways/:id", payH.AdminDeleteGateway)
+				admin.POST("/payments/gateways/:id/test", payH.AdminTestGateway)
+				admin.GET("/payments/pending", payH.AdminListPendingCheckouts)
+				admin.POST("/payments/checkouts/:id/approve", payH.AdminApproveCheckout)
+				admin.POST("/payments/checkouts/:id/reject", payH.AdminRejectCheckout)
+				admin.POST("/payments/payouts/run", payH.AdminRunPayoutSweep)
+				admin.POST("/payments/payouts/:id/retry", payH.AdminRetryPayout)
+				admin.GET("/payments/platform-revenue", payH.AdminPlatformRevenue)
+				admin.POST("/payments/platform-revenue/sweep", payH.AdminSweepPlatformRevenue)
+				admin.GET("/payments/webhooks", payH.AdminListWebhooks)
 			}
 		}
 	}
@@ -213,6 +237,7 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	services.StartScheduledPublisher(ctx, db)
+	services.StartAutomatedPayoutWorker(ctx, db, cfg)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

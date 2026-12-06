@@ -8,10 +8,9 @@ backend/tibeb-api
 backend/uploads/
 
 # Environment files
-.env
-.env.local
 backend/.env
 frontend/.env.local
 
 # OS
 .DS_Store
+config.bat
