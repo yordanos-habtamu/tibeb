@@ -150,6 +150,7 @@ export function SubscribePaywallCard({
       const res = await apiFetch<{
         status: string;
         checkout_url?: string;
+        reference?: string;
         message?: string;
       }>("/payments/checkout", {
         method: "POST",
@@ -167,6 +168,15 @@ export function SubscribePaywallCard({
       });
 
       if (res.checkout_url) {
+        // On local HTTP dev, Chapa v2 cannot redirect back to http://localhost, so open
+        // checkout in a new tab and keep this tab on /payments/callback to verify live!
+        if (window.location.protocol === "http:" && res.reference) {
+          window.open(res.checkout_url, "_blank", "noopener");
+          const next = encodeURIComponent(pathname || `/u/${writer.username}`);
+          const co = encodeURIComponent(res.checkout_url);
+          router.push(`/payments/callback?ref=${encodeURIComponent(res.reference)}&next=${next}&checkout=${co}`);
+          return;
+        }
         window.location.href = res.checkout_url;
         return;
       }

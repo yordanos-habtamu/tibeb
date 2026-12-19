@@ -25,6 +25,9 @@ type Config struct {
 	R2SecretAccessKey    string
 	R2Bucket             string
 	R2PublicURL          string
+	ChapaSecretKey       string
+	ChapaPublicKey       string
+	ChapaWebhookSecret   string
 	ResendAPIKey         string
 	EmailFrom            string
 	CookieSecure         bool
@@ -74,6 +77,9 @@ func Load() *Config {
 		R2SecretAccessKey:    os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2Bucket:             os.Getenv("R2_BUCKET"),
 		R2PublicURL:          strings.TrimRight(os.Getenv("R2_PUBLIC_URL"), "/"),
+		ChapaSecretKey:       strings.TrimSpace(os.Getenv("CHAPA_SECRET_KEY")),
+		ChapaPublicKey:       strings.TrimSpace(os.Getenv("CHAPA_PUBLIC_KEY")),
+		ChapaWebhookSecret:   strings.TrimSpace(os.Getenv("CHAPA_WEBHOOK_SECRET")),
 		ResendAPIKey:         os.Getenv("RESEND_API_KEY"),
 		EmailFrom:            getEnv("EMAIL_FROM", "Tibeb <tibeb.notify@gmail.com>"),
 		CookieSecure:         cookieSecure,

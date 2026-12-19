@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -285,12 +286,13 @@ func (h *PaymentHandler) StartCheckout(c *gin.Context) {
 		}
 	}
 
-	ref := fmt.Sprintf("TIBEB-%d-%s", time.Now().Unix(), randomHex(3))
+	// Strictly <= 20 chars so Chapa v2 merchant_reference validation always passes
+	ref := fmt.Sprintf("TIB-%d-%s", time.Now().Unix()%100000000, randomHex(2))
 	returnPath := strings.TrimSpace(req.ReturnPath)
 	if returnPath == "" || !strings.HasPrefix(returnPath, "/") {
 		returnPath = "/u/" + writer.Username
 	}
-	returnURL := fmt.Sprintf("%s/payments/callback?ref=%s&next=%s", h.Cfg.FrontendURL, ref, returnPath)
+	returnURL := fmt.Sprintf("%s/payments/callback?ref=%s&next=%s", h.Cfg.FrontendURL, url.QueryEscape(ref), url.QueryEscape(returnPath))
 	cancelURL := fmt.Sprintf("%s%s", h.Cfg.FrontendURL, returnPath)
 	webhookURL := fmt.Sprintf("%s/api/v1/payments/webhooks/%s", h.Cfg.BackendURL, gw.Code)
 
@@ -431,10 +433,17 @@ func (h *PaymentHandler) VerifyCheckout(c *gin.Context) {
 			Secrets:     secrets,
 		}
 		if prov, err := payments.GetProvider(gw.ProviderType); err == nil {
-			if vr, err := prov.VerifyPayment(c.Request.Context(), rt, checkout.Reference, checkout.ProviderRef); err == nil && vr.Paid {
-				fulfilled, _, _, err := services.FulfillCheckout(c.Request.Context(), h.DB, h.Cfg, checkout.Reference, vr.ProviderRef)
-				if err == nil {
-					c.JSON(http.StatusOK, gin.H{"checkout": fulfilled, "status": "succeeded"})
+			if vr, err := prov.VerifyPayment(c.Request.Context(), rt, checkout.Reference, checkout.ProviderRef); err == nil {
+				if vr.Paid {
+					fulfilled, _, _, err := services.FulfillCheckout(c.Request.Context(), h.DB, h.Cfg, checkout.Reference, vr.ProviderRef)
+					if err == nil {
+						c.JSON(http.StatusOK, gin.H{"checkout": fulfilled, "status": "succeeded"})
+						return
+					}
+				} else if vr.Status == "failed" || vr.Status == "canceled" {
+					checkout.Status = vr.Status
+					h.DB.Save(&checkout)
+					c.JSON(http.StatusOK, gin.H{"checkout": checkout, "status": checkout.Status})
 					return
 				}
 			}

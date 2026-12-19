@@ -45,6 +45,7 @@ func main() {
 		}
 	}
 	database.Seed(db)
+	services.SyncChapaFromEnv(db, cfg)
 
 	store, err := storage.New(cfg)
 	if err != nil {

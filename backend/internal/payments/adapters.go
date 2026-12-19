@@ -290,29 +290,120 @@ type ChapaProvider struct{}
 
 func (p *ChapaProvider) Type() string { return "chapa" }
 
+// sanitizeChapaText strips characters Chapa rejects in customization.title / description.
+func sanitizeChapaText(s string, maxLen int) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		} else if r == '(' || r == ')' || r == ':' || r == '/' {
+			b.WriteRune(' ')
+		}
+	}
+	cleaned := strings.Join(strings.Fields(b.String()), " ")
+	if cleaned == "" {
+		cleaned = "Tibeb"
+	}
+	return truncateStr(cleaned, maxLen)
+}
+
+func isChapaV2Key(secretKey string) bool {
+	return strings.HasPrefix(strings.TrimSpace(secretKey), "CHAPA_")
+}
+
 func (p *ChapaProvider) CreateCheckout(ctx context.Context, gw GatewayRuntime, req CheckoutRequest) (CheckoutResponse, error) {
 	if gw.Secrets.SecretKey == "" {
 		return CheckoutResponse{}, errors.New("chapa secret key is not configured in Admin → Payment Gateways")
 	}
-	amountMajor := fmt.Sprintf("%.2f", float64(req.AmountMinor)/100.0)
 	parts := strings.Fields(req.CustomerName)
-	firstName, lastName := req.CustomerName, "Reader"
-	if len(parts) >= 2 {
-		firstName, lastName = parts[0], strings.Join(parts[1:], " ")
+	firstName, lastName := "Tibeb", "Reader"
+	if len(parts) == 1 {
+		firstName = sanitizeChapaText(parts[0], 35)
+	} else if len(parts) >= 2 {
+		firstName = sanitizeChapaText(parts[0], 35)
+		lastName = sanitizeChapaText(strings.Join(parts[1:], " "), 35)
 	}
+
+	if isChapaV2Key(gw.Secrets.SecretKey) {
+		merchantRef := truncateStr(req.Reference, 20)
+		payload := map[string]interface{}{
+			"amount":             req.AmountMinor,
+			"currency":           strings.ToUpper(req.Currency),
+			"merchant_reference": merchantRef,
+			"customer": map[string]string{
+				"first_name": firstName,
+				"last_name":  lastName,
+				"email":      req.CustomerEmail,
+			},
+			"customization": map[string]string{
+				"title":       sanitizeChapaText(req.Title, 16),
+				"description": sanitizeChapaText(req.Description, 48),
+			},
+		}
+		// Chapa API v2 strictly requires https:// for return_url and callback_url
+		if strings.HasPrefix(req.ReturnURL, "https://") {
+			payload["return_url"] = req.ReturnURL
+		}
+		if strings.HasPrefix(req.WebhookURL, "https://") {
+			payload["callback_url"] = req.WebhookURL
+		}
+		splitMode := "platform_collect"
+		if req.WriterSubaccountID != "" {
+			writerShare := req.AmountMinor - req.PlatformFeeMinor
+			if writerShare > 0 {
+				payload["subaccounts"] = []map[string]interface{}{
+					{
+						"subaccount_reference": req.WriterSubaccountID,
+						"split_type":           "flat",
+						"split_value":          writerShare,
+					},
+				}
+				splitMode = "native_split"
+			}
+		}
+
+		code, raw, err := doJSONRequest(ctx, http.MethodPost, "https://api.chapa.global/v2/payments/hosted", map[string]string{
+			"Authorization":   "Bearer " + gw.Secrets.SecretKey,
+			"Idempotency-Key": merchantRef,
+		}, payload)
+		if err != nil {
+			return CheckoutResponse{}, err
+		}
+		var out struct {
+			Status  string      `json:"status"`
+			Message interface{} `json:"message"`
+			Data    struct {
+				CheckoutURL string `json:"checkout_url"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(raw, &out)
+		if code >= 400 || out.Data.CheckoutURL == "" {
+			return CheckoutResponse{}, fmt.Errorf("chapa v2 initialize failed (HTTP %d): %v", code, out.Message)
+		}
+		return CheckoutResponse{
+			CheckoutURL: out.Data.CheckoutURL,
+			ProviderRef: merchantRef,
+			SplitMode:   splitMode,
+		}, nil
+	}
+
+	// Legacy Chapa API v1 (CHASECK_TEST- / CHASECK-)
+	amountMajor := fmt.Sprintf("%.2f", float64(req.AmountMinor)/100.0)
 	payload := map[string]interface{}{
-		"amount":       amountMajor,
-		"currency":     strings.ToUpper(req.Currency),
-		"email":        req.CustomerEmail,
-		"first_name":   firstName,
-		"last_name":    lastName,
-		"tx_ref":       req.Reference,
-		"callback_url": req.WebhookURL,
-		"return_url":   req.ReturnURL,
+		"amount":     amountMajor,
+		"currency":   strings.ToUpper(req.Currency),
+		"email":      req.CustomerEmail,
+		"first_name": firstName,
+		"last_name":  lastName,
+		"tx_ref":     req.Reference,
+		"return_url": req.ReturnURL,
 		"customization": map[string]string{
-			"title":       truncateStr(req.Title, 16),
-			"description": truncateStr(req.Description, 48),
+			"title":       sanitizeChapaText(req.Title, 16),
+			"description": sanitizeChapaText(req.Description, 48),
 		},
+	}
+	if req.WebhookURL != "" && !strings.Contains(req.WebhookURL, "://localhost") && !strings.Contains(req.WebhookURL, "://127.0.0.1") {
+		payload["callback_url"] = req.WebhookURL
 	}
 	splitMode := "platform_collect"
 	if req.WriterSubaccountID != "" {
@@ -329,7 +420,7 @@ func (p *ChapaProvider) CreateCheckout(ctx context.Context, gw GatewayRuntime, r
 		return CheckoutResponse{}, err
 	}
 	var out struct {
-		Status  string `json:"status"`
+		Status  string      `json:"status"`
 		Message interface{} `json:"message"`
 		Data    struct {
 			CheckoutURL string `json:"checkout_url"`
@@ -354,6 +445,40 @@ func (p *ChapaProvider) VerifyPayment(ctx context.Context, gw GatewayRuntime, re
 	if ref == "" {
 		ref = providerRef
 	}
+
+	if isChapaV2Key(gw.Secrets.SecretKey) {
+		code, raw, err := doJSONRequest(ctx, http.MethodGet, "https://api.chapa.global/v2/payments/"+url.PathEscape(ref)+"/verify", map[string]string{
+			"Authorization": "Bearer " + gw.Secrets.SecretKey,
+		}, nil)
+		if err != nil {
+			return VerifyResult{}, err
+		}
+		var out struct {
+			Status string `json:"status"`
+			Data   struct {
+				Status            string  `json:"status"`
+				ChapaReference    *string `json:"chapa_reference"`
+				MerchantReference string  `json:"merchant_reference"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(raw, &out)
+		dataStatus := strings.ToUpper(strings.TrimSpace(out.Data.Status))
+		paid := code == 200 && strings.EqualFold(out.Status, "success") && (dataStatus == "SUCCESS" || dataStatus == "COMPLETED" || dataStatus == "PAID")
+		st := "pending"
+		if paid {
+			st = "succeeded"
+		} else if dataStatus == "FAILED" || dataStatus == "EXPIRED" {
+			st = "failed"
+		} else if dataStatus == "CANCELLED" || dataStatus == "CANCELED" {
+			st = "canceled"
+		}
+		provRef := out.Data.MerchantReference
+		if out.Data.ChapaReference != nil && *out.Data.ChapaReference != "" {
+			provRef = *out.Data.ChapaReference
+		}
+		return VerifyResult{Paid: paid, Status: st, ProviderRef: provRef, RawStatus: out.Data.Status}, nil
+	}
+
 	code, raw, err := doJSONRequest(ctx, http.MethodGet, "https://api.chapa.co/v1/transaction/verify/"+url.PathEscape(ref), map[string]string{
 		"Authorization": "Bearer " + gw.Secrets.SecretKey,
 	}, nil)
@@ -361,10 +486,12 @@ func (p *ChapaProvider) VerifyPayment(ctx context.Context, gw GatewayRuntime, re
 		return VerifyResult{}, err
 	}
 	var out struct {
-		Status string `json:"status"`
-		Data   struct {
+		Status  string      `json:"status"`
+		Message interface{} `json:"message"`
+		Data    struct {
 			Status string `json:"status"`
 			RefID  string `json:"reference"`
+			TxRef  string `json:"tx_ref"`
 		} `json:"data"`
 	}
 	_ = json.Unmarshal(raw, &out)
@@ -372,36 +499,78 @@ func (p *ChapaProvider) VerifyPayment(ctx context.Context, gw GatewayRuntime, re
 	st := "pending"
 	if paid {
 		st = "succeeded"
-	} else if strings.EqualFold(out.Data.Status, "failed") {
+	} else if strings.EqualFold(out.Data.Status, "failed") || strings.EqualFold(out.Data.Status, "failed/cancelled") {
 		st = "failed"
+	} else if strings.EqualFold(out.Data.Status, "cancelled") || strings.EqualFold(out.Data.Status, "canceled") {
+		st = "canceled"
 	}
-	return VerifyResult{Paid: paid, Status: st, ProviderRef: out.Data.RefID, RawStatus: out.Data.Status}, nil
+	provRef := out.Data.RefID
+	if provRef == "" {
+		provRef = out.Data.TxRef
+	}
+	return VerifyResult{Paid: paid, Status: st, ProviderRef: provRef, RawStatus: out.Data.Status}, nil
 }
 
 func (p *ChapaProvider) ParseWebhook(ctx context.Context, gw GatewayRuntime, rawBody []byte, headers http.Header) (WebhookEvent, error) {
-	sig := headers.Get("x-chapa-signature")
-	if sig == "" {
-		sig = headers.Get("Chapa-Signature")
-	}
+	xSig := strings.TrimSpace(headers.Get("x-chapa-signature"))
+	cSig := strings.TrimSpace(headers.Get("Chapa-Signature"))
 	sigValid := false
-	if gw.Secrets.WebhookSecret != "" && sig != "" {
-		expected := hmacSHA256Hex(gw.Secrets.WebhookSecret, rawBody)
-		sigValid = hmac.Equal([]byte(strings.ToLower(expected)), []byte(strings.ToLower(strings.TrimSpace(sig))))
+	if gw.Secrets.WebhookSecret != "" {
+		expectedBody := strings.ToLower(hmacSHA256Hex(gw.Secrets.WebhookSecret, rawBody))
+		expectedSecret := strings.ToLower(hmacSHA256Hex(gw.Secrets.WebhookSecret, []byte(gw.Secrets.WebhookSecret)))
+		if xSig != "" && hmac.Equal([]byte(expectedBody), []byte(strings.ToLower(xSig))) {
+			sigValid = true
+		} else if cSig != "" && (hmac.Equal([]byte(expectedBody), []byte(strings.ToLower(cSig))) || hmac.Equal([]byte(expectedSecret), []byte(strings.ToLower(cSig)))) {
+			sigValid = true
+		}
 	}
 	var evt struct {
-		Event     string `json:"event"`
-		Status    string `json:"status"`
-		TxRef     string `json:"tx_ref"`
-		Reference string `json:"reference"`
+		Event             string `json:"event"`
+		Status            string `json:"status"`
+		TxRef             string `json:"tx_ref"`
+		MerchantReference string `json:"merchant_reference"`
+		Reference         string `json:"reference"`
+		ChapaReference    string `json:"chapa_reference"`
+		Data              struct {
+			Status            string `json:"status"`
+			TxRef             string `json:"tx_ref"`
+			MerchantReference string `json:"merchant_reference"`
+			Reference         string `json:"reference"`
+			ChapaReference    string `json:"chapa_reference"`
+		} `json:"data"`
 	}
 	_ = json.Unmarshal(rawBody, &evt)
+	txRef := evt.TxRef
+	if txRef == "" {
+		txRef = evt.MerchantReference
+	}
+	if txRef == "" {
+		txRef = evt.Data.TxRef
+	}
+	if txRef == "" {
+		txRef = evt.Data.MerchantReference
+	}
+	provRef := evt.ChapaReference
+	if provRef == "" {
+		provRef = evt.Reference
+	}
+	if provRef == "" {
+		provRef = evt.Data.ChapaReference
+	}
+	if provRef == "" {
+		provRef = evt.Data.Reference
+	}
+	status := evt.Status
+	if status == "" {
+		status = evt.Data.Status
+	}
 	mapped := "ignored"
-	if evt.Event == "charge.success" || strings.EqualFold(evt.Status, "success") {
+	if evt.Event == "charge.success" || evt.Event == "payment.success" || evt.Event == "payment.completed" || strings.EqualFold(status, "success") || strings.EqualFold(status, "completed") {
 		mapped = "payment.succeeded"
-	} else if evt.Event == "charge.failed" || strings.EqualFold(evt.Status, "failed") {
+	} else if evt.Event == "charge.failed" || evt.Event == "payment.failed" || strings.EqualFold(status, "failed") {
 		mapped = "payment.failed"
 	}
-	return WebhookEvent{EventType: mapped, Reference: evt.TxRef, ProviderRef: evt.Reference, SignatureValid: sigValid}, nil
+	return WebhookEvent{EventType: mapped, Reference: txRef, ProviderRef: provRef, SignatureValid: sigValid}, nil
 }
 
 func (p *ChapaProvider) DisbursePayout(ctx context.Context, gw GatewayRuntime, req PayoutRequest) (PayoutResult, error) {
@@ -445,16 +614,29 @@ func (p *ChapaProvider) TestConnection(ctx context.Context, gw GatewayRuntime) (
 	if gw.Secrets.SecretKey == "" {
 		return "", errors.New("chapa secret key is required")
 	}
-	code, _, err := doJSONRequest(ctx, http.MethodGet, "https://api.chapa.co/v1/banks", map[string]string{
+	endpoint := "https://api.chapa.co/v1/banks"
+	apiVer := "v1"
+	if isChapaV2Key(gw.Secrets.SecretKey) {
+		endpoint = "https://api.chapa.global/v2/payments"
+		apiVer = "v2"
+	}
+	code, raw, err := doJSONRequest(ctx, http.MethodGet, endpoint, map[string]string{
 		"Authorization": "Bearer " + gw.Secrets.SecretKey,
 	}, nil)
 	if err != nil {
 		return "", err
 	}
 	if code == 200 {
-		return fmt.Sprintf("Connected to Chapa API (%s mode)", gw.Mode), nil
+		return fmt.Sprintf("Connected to Chapa API %s (%s mode)", apiVer, gw.Mode), nil
 	}
-	return "", fmt.Errorf("chapa rejected key (HTTP %d)", code)
+	var out struct {
+		Message interface{} `json:"message"`
+	}
+	_ = json.Unmarshal(raw, &out)
+	if out.Message != nil {
+		return "", fmt.Errorf("chapa %s rejected key (HTTP %d): %v", apiVer, code, out.Message)
+	}
+	return "", fmt.Errorf("chapa %s rejected key (HTTP %d)", apiVer, code)
 }
 
 // ============================================================================

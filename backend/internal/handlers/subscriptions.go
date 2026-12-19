@@ -112,6 +112,16 @@ func (h *SubscriptionHandler) SubscribeToWriter(c *gin.Context) {
 		periodEnd = &pe
 	}
 
+	if priceCents > 0 {
+		var sandboxGW models.PaymentGateway
+		if err := h.DB.Where("code = ? AND enabled = true", "sandbox").First(&sandboxGW).Error; err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error": "Paid subscriptions must be completed via an active payment gateway (/api/v1/payments/checkout).",
+			})
+			return
+		}
+	}
+
 	var srcArticleUUID *uuid.UUID
 	if req.SourceArticleID != nil && *req.SourceArticleID != "" {
 		if uid, err := uuid.Parse(*req.SourceArticleID); err == nil {
