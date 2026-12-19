@@ -23,23 +23,7 @@ services:
         generateValue: true
       - key: FRONTEND_URL
         sync: false
-      - key: BACKEND_URL
-        sync: false
       - key: ADMIN_USERNAMES
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: R2_ENDPOINT
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: R2_BUCKET
-        sync: false
-      - key: R2_PUBLIC_URL
         sync: false
       - key: COOKIE_SECURE
         value: "true"
@@ -62,6 +46,4 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: BACKEND_ORIGIN
-        sync: false
-      - key: NEXT_PUBLIC_BACKEND_PUBLIC_URL
         sync: false
