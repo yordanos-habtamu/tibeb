@@ -280,6 +280,24 @@ export default function LoginPage() {
               </>
             )}
           </div>
+
+          <p className="text-center text-xs text-[#5C5349] mt-5">
+            By signing in, you agree to Tibeb&rsquo;s{" "}
+            <Link
+              href="/terms"
+              className="font-semibold text-[#1E1914] hover:text-[#B55029] underline underline-offset-4"
+            >
+              Terms of Service
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/privacy"
+              className="font-semibold text-[#1E1914] hover:text-[#B55029] underline underline-offset-4"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </div>
       </main>
     </div>

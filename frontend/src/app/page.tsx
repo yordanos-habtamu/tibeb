@@ -287,6 +287,40 @@ export default function LandingPage() {
           </div>
         )}
       </section>
+
+      {/* Editorial Site Footer */}
+      <footer className="bg-[#FBF8F1] border-t border-[#1E1914]/15">
+        <TibebBorderBand height={8} />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div>
+            <TibebLogo size="sm" />
+            <p className="text-xs text-[#5C5349] mt-2">
+              Write it well. Gather around it. © {new Date().getFullYear()} Tibeb · ጥበብ
+            </p>
+          </div>
+
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm font-semibold text-[#5C5349]"
+          >
+            <Link href="/feed" className="hover:text-[#1E1914] transition-colors">
+              Feed
+            </Link>
+            <Link href="/circles" className="hover:text-[#1E1914] transition-colors">
+              Circles
+            </Link>
+            <Link href="/library" className="hover:text-[#1E1914] transition-colors">
+              Library
+            </Link>
+            <Link href="/terms" className="hover:text-[#B55029] transition-colors">
+              Terms of Service
+            </Link>
+            <Link href="/privacy" className="hover:text-[#B55029] transition-colors">
+              Privacy Policy
+            </Link>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }

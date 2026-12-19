@@ -17,7 +17,7 @@ export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [agreed, setAgreed] = useState(true);
+  const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -166,14 +166,34 @@ export default function RegisterPage() {
                     />
                   </div>
 
-                  <label className="flex items-center gap-2.5 text-xs text-[#5C5349] cursor-pointer py-1">
+                  <label className="flex items-start gap-2.5 text-xs text-[#5C5349] cursor-pointer py-1 leading-relaxed">
                     <input
                       type="checkbox"
                       checked={agreed}
                       onChange={(e) => setAgreed(e.target.checked)}
-                      className="w-4 h-4 accent-[#B55029]"
+                      className="w-4 h-4 mt-0.5 accent-[#B55029] shrink-0"
                     />
-                    <span>I agree to the Terms and Privacy Policy</span>
+                    <span>
+                      I agree to the{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#B55029] underline underline-offset-4 hover:text-[#983F1D]"
+                      >
+                        Terms of Service
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#B55029] underline underline-offset-4 hover:text-[#983F1D]"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </span>
                   </label>
 
                   {error && (

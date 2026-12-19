@@ -341,7 +341,22 @@ export function AppShell({
       </header>
 
       {/* Main Content (with bottom padding on mobile for tab bar) */}
-      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+      <main className="flex-1 pb-6">{children}</main>
+
+      {/* Subtle Editorial Footer */}
+      <footer className="border-t border-[#1E1914]/12 bg-[#FBF8F1]/70 pb-20 md:pb-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5C5349]">
+          <p>© {new Date().getFullYear()} Tibeb · ጥበብ</p>
+          <div className="flex items-center gap-4 font-semibold">
+            <Link href="/terms" className="hover:text-[#B55029] transition-colors">
+              Terms of Service
+            </Link>
+            <Link href="/privacy" className="hover:text-[#B55029] transition-colors">
+              Privacy Policy
+            </Link>
+          </div>
+        </div>
+      </footer>
 
       {/* Mobile Bottom Navigation Bar (Matching Tibeb PWA Deck Page 5 & 11) */}
       <nav

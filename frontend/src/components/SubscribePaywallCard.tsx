@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
@@ -544,7 +545,15 @@ export function SubscribePaywallCard({
 
         <span className="text-[11px] text-[#7A7065] ml-auto">
           {paySettings?.paywall_footer_note ||
-            `${writerSharePct}% goes automatically to ${writer.display_name} · ${platformFeePct}% Tibeb platform fee`}
+            `${writerSharePct}% goes automatically to ${writer.display_name} · ${platformFeePct}% Tibeb platform fee`}{" "}
+          ·{" "}
+          <Link href="/terms" className="underline hover:text-[#1E1914]">
+            Terms
+          </Link>{" "}
+          &amp;{" "}
+          <Link href="/privacy" className="underline hover:text-[#1E1914]">
+            Privacy
+          </Link>
         </span>
       </div>
     </div>
