@@ -56,7 +56,8 @@ func Load() *Config {
 
 	backendURL := normalizeURL(getEnv("BACKEND_URL", getEnv("RENDER_EXTERNAL_URL", "http://localhost:8080")))
 	frontendURL := normalizeURL(getEnv("FRONTEND_URL", "http://localhost:3000"))
-	googleRedirect := getEnv("GOOGLE_REDIRECT_URL", backendURL+"/api/v1/auth/google/callback")
+	// Default callback goes through the frontend's /api/v1 proxy so HttpOnly auth cookies stay first-party
+	googleRedirect := getEnv("GOOGLE_REDIRECT_URL", frontendURL+"/api/v1/auth/google/callback")
 
 	jwtSecret := getEnv("JWT_SECRET", "tibeb-dev-secret-change-me-in-production-32bytes")
 	return &Config{

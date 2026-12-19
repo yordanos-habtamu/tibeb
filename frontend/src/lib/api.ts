@@ -87,6 +87,7 @@ export async function uploadImageFile(file: File): Promise<string> {
 }
 
 export function getGoogleAuthURL(): string {
-  const base = process.env.NEXT_PUBLIC_BACKEND_PUBLIC_URL || "";
-  return `${base}/api/v1/auth/google`;
+  // Always route through the same-origin Next.js proxy (/api/v1/*) so OAuth state
+  // and HttpOnly auth cookies stay strictly first-party across localhost and Render!
+  return `${API_BASE}/auth/google`;
 }

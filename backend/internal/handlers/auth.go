@@ -372,9 +372,7 @@ func (h *AuthHandler) RevokeSession(c *gin.Context) {
 
 func (h *AuthHandler) GoogleLogin(c *gin.Context) {
 	if h.GoogleOAuth == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"error": "Google sign-in is not configured yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend .env.",
-		})
+		c.Redirect(http.StatusTemporaryRedirect, h.Cfg.FrontendURL+"/login?error=google_not_configured")
 		return
 	}
 	state, _, _ := auth.GenerateOpaqueToken(16)

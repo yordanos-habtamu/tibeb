@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -9,6 +9,15 @@ import { useAuth } from "@/lib/auth-context";
 import { UserDTO } from "@/lib/types";
 import { TibebBorderBand, TibebLogo } from "@/components/TibebBrand";
 
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  google_not_configured: "Google sign-in is not enabled yet. Please sign in with email and password.",
+  invalid_oauth_state: "Your Google sign-in session expired. Please try again.",
+  oauth_exchange_failed: "Could not complete Google sign-in. Please try again.",
+  google_profile_failed: "Could not read your Google profile. Please try again.",
+  google_profile_invalid: "Your Google account did not return a valid email address.",
+  session_failed: "Could not start your session. Please try again.",
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const { refreshMe } = useAuth();
@@ -16,6 +25,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code) {
+      setError(OAUTH_ERROR_MESSAGES[code] || "Sign-in failed. Please try again.");
+    }
+  }, []);
 
   // Inline Forgot Password flow
   const [forgotMode, setForgotMode] = useState(false);
@@ -140,7 +156,7 @@ export default function LoginPage() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@email.com or hanna"
+                      placeholder="you@email.com or username"
                       className="tibeb-input"
                     />
                   </div>
@@ -205,11 +221,6 @@ export default function LoginPage() {
                     Create an account
                   </Link>
                 </p>
-
-                <div className="mt-5 pt-4 border-t border-[#1E1914]/10 text-xs text-[#5C5349]">
-                  Demo writer/curator login: <code className="font-semibold">hanna@tibeb.app</code>{" "}
-                  / <code className="font-semibold">tibeb-demo-pass-2026</code>
-                </div>
               </>
             ) : (
               <>
