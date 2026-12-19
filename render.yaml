@@ -1,7 +1,9 @@
 services:
+  # Go API + PDF Engine + Automated Payout Worker (External Neon PostgreSQL)
   - type: web
     name: tibeb-api
     runtime: docker
+    region: virginia
     rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
@@ -10,12 +12,14 @@ services:
       - key: APP_ENV
         value: production
       - key: PORT
-        value: 8080
+        value: "8080"
       - key: DATABASE_URL
-        fromDatabase:
-          name: tibeb-db
-          property: connectionString
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
       - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_ENCRYPTION_KEY
         generateValue: true
       - key: FRONTEND_URL
         sync: false
@@ -42,8 +46,22 @@ services:
       - key: COOKIE_SAMESITE
         value: "lax"
 
-databases:
-  - name: tibeb-db
+  # Next.js 15 PWA Frontend (proxies /api/v1/* and /uploads/* to tibeb-api so cookies stay first-party)
+  - type: web
+    name: tibeb-web
+    runtime: node
+    region: virginia
+    rootDir: frontend
     plan: free
-    databaseName: tibeb
-    user: tibeb
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: BACKEND_ORIGIN
+        sync: false
+      - key: NEXT_PUBLIC_BACKEND_PUBLIC_URL
+        sync: false

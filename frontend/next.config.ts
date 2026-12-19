@@ -1,10 +1,21 @@
 import type { NextConfig } from "next";
 
-const backendOrigin = process.env.BACKEND_ORIGIN || "http://localhost:8080";
+function normalizeOrigin(raw: string | undefined): string {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "http://localhost:8080";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+const backendOrigin = normalizeOrigin(process.env.BACKEND_ORIGIN);
 
 const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
+  },
+  experimental: {
+    // Allow Render free-tier backend + Neon DB cold starts to complete without 504s
+    proxyTimeout: 60_000,
   },
   async rewrites() {
     return [

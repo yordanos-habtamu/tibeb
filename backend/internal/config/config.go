@@ -11,24 +11,25 @@ type Config struct {
 	Port                 string
 	Env                  string
 	DatabaseURL          string
+	DatabaseURLUnpooled  string
 	JWTSecret            string
 	PaymentEncryptionKey string
 	FrontendURL          string
-	BackendURL         string
-	AdminUsernames     map[string]bool
-	GoogleClientID     string
-	GoogleClientSecret string
-	GoogleRedirectURL  string
-	R2Endpoint         string
-	R2AccessKeyID      string
-	R2SecretAccessKey  string
-	R2Bucket           string
-	R2PublicURL        string
-	ResendAPIKey       string
-	EmailFrom          string
-	CookieSecure       bool
-	CookieSameSite     string
-	UploadDir          string
+	BackendURL           string
+	AdminUsernames       map[string]bool
+	GoogleClientID       string
+	GoogleClientSecret   string
+	GoogleRedirectURL    string
+	R2Endpoint           string
+	R2AccessKeyID        string
+	R2SecretAccessKey    string
+	R2Bucket             string
+	R2PublicURL          string
+	ResendAPIKey         string
+	EmailFrom            string
+	CookieSecure         bool
+	CookieSameSite       string
+	UploadDir            string
 }
 
 func Load() *Config {
@@ -50,7 +51,8 @@ func Load() *Config {
 	cookieSecure := strings.ToLower(getEnv("COOKIE_SECURE", "")) == "true" || env == "production"
 	cookieSameSite := getEnv("COOKIE_SAMESITE", "lax")
 
-	backendURL := strings.TrimRight(getEnv("BACKEND_URL", "http://localhost:8080"), "/")
+	backendURL := normalizeURL(getEnv("BACKEND_URL", getEnv("RENDER_EXTERNAL_URL", "http://localhost:8080")))
+	frontendURL := normalizeURL(getEnv("FRONTEND_URL", "http://localhost:3000"))
 	googleRedirect := getEnv("GOOGLE_REDIRECT_URL", backendURL+"/api/v1/auth/google/callback")
 
 	jwtSecret := getEnv("JWT_SECRET", "tibeb-dev-secret-change-me-in-production-32bytes")
@@ -58,25 +60,37 @@ func Load() *Config {
 		Port:                 getEnv("PORT", "8080"),
 		Env:                  env,
 		DatabaseURL:          getEnv("DATABASE_URL", "postgres://creed47@localhost:5433/tibeb?sslmode=disable"),
+		DatabaseURLUnpooled:  getEnv("DATABASE_URL_UNPOOLED", ""),
 		JWTSecret:            jwtSecret,
 		PaymentEncryptionKey: getEnv("PAYMENT_ENCRYPTION_KEY", jwtSecret),
-		FrontendURL:          strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:3000"), "/"),
-		BackendURL:         backendURL,
-		AdminUsernames:     adminMap,
-		GoogleClientID:     os.Getenv("GOOGLE_CLIENT_ID"),
-		GoogleClientSecret: os.Getenv("GOOGLE_CLIENT_SECRET"),
-		GoogleRedirectURL:  googleRedirect,
-		R2Endpoint:         os.Getenv("R2_ENDPOINT"),
-		R2AccessKeyID:      os.Getenv("R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey:  os.Getenv("R2_SECRET_ACCESS_KEY"),
-		R2Bucket:           os.Getenv("R2_BUCKET"),
-		R2PublicURL:        strings.TrimRight(os.Getenv("R2_PUBLIC_URL"), "/"),
-		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
-		EmailFrom:          getEnv("EMAIL_FROM", "Tibeb <hello@tibeb.app>"),
-		CookieSecure:       cookieSecure,
-		CookieSameSite:     cookieSameSite,
-		UploadDir:          getEnv("UPLOAD_DIR", "./uploads"),
+		FrontendURL:          frontendURL,
+		BackendURL:           backendURL,
+		AdminUsernames:       adminMap,
+		GoogleClientID:       os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:   os.Getenv("GOOGLE_CLIENT_SECRET"),
+		GoogleRedirectURL:    googleRedirect,
+		R2Endpoint:           os.Getenv("R2_ENDPOINT"),
+		R2AccessKeyID:        os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:    os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2Bucket:             os.Getenv("R2_BUCKET"),
+		R2PublicURL:          strings.TrimRight(os.Getenv("R2_PUBLIC_URL"), "/"),
+		ResendAPIKey:         os.Getenv("RESEND_API_KEY"),
+		EmailFrom:            getEnv("EMAIL_FROM", "Tibeb <hello@tibeb.app>"),
+		CookieSecure:         cookieSecure,
+		CookieSameSite:       cookieSameSite,
+		UploadDir:            getEnv("UPLOAD_DIR", "./uploads"),
 	}
+}
+
+func normalizeURL(raw string) string {
+	u := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if u == "" {
+		return ""
+	}
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		return "https://" + u
+	}
+	return u
 }
 
 func (c *Config) IsAdminUsername(username string) bool {

@@ -28,8 +28,21 @@ func main() {
 	if err != nil {
 		log.Fatalf("database connection failed: %v", err)
 	}
-	if err := database.Migrate(db); err != nil {
-		log.Fatalf("database migration failed: %v", err)
+	if cfg.DatabaseURLUnpooled != "" && cfg.DatabaseURLUnpooled != cfg.DatabaseURL {
+		migrateDB, err := database.Connect(cfg.DatabaseURLUnpooled)
+		if err != nil {
+			log.Fatalf("unpooled database connection for migration failed: %v", err)
+		}
+		if err := database.Migrate(migrateDB); err != nil {
+			log.Fatalf("database migration failed: %v", err)
+		}
+		if sqlDB, err := migrateDB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	} else {
+		if err := database.Migrate(db); err != nil {
+			log.Fatalf("database migration failed: %v", err)
+		}
 	}
 	database.Seed(db)
 

@@ -2,6 +2,8 @@ package database
 
 import (
 	"encoding/json"
+	"log"
+	"strings"
 	"time"
 
 	"github.com/tibeb/backend/internal/models"
@@ -13,9 +15,26 @@ import (
 )
 
 func Connect(dsn string) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Warn),
-	})
+	pgCfg := postgres.Config{
+		DSN: dsn,
+		// Disable implicit prepared statements when using PgBouncer / Neon pooled endpoints
+		PreferSimpleProtocol: strings.Contains(dsn, "-pooler"),
+	}
+
+	var db *gorm.DB
+	var err error
+	for attempt := 1; attempt <= 5; attempt++ {
+		db, err = gorm.Open(postgres.New(pgCfg), &gorm.Config{
+			Logger: logger.Default.LogMode(logger.Warn),
+		})
+		if err == nil {
+			break
+		}
+		if attempt < 5 {
+			log.Printf("database connect attempt %d/5 failed (%v); retrying in 2s...", attempt, err)
+			time.Sleep(2 * time.Second)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -23,8 +42,9 @@ func Connect(dsn string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(40)
+	sqlDB.SetMaxIdleConns(5)
+	sqlDB.SetMaxOpenConns(20)
+	sqlDB.SetConnMaxIdleTime(4 * time.Minute)
 	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	return db, nil
 }
