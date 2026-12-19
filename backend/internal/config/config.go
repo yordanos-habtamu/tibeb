@@ -75,7 +75,7 @@ func Load() *Config {
 		R2Bucket:             os.Getenv("R2_BUCKET"),
 		R2PublicURL:          strings.TrimRight(os.Getenv("R2_PUBLIC_URL"), "/"),
 		ResendAPIKey:         os.Getenv("RESEND_API_KEY"),
-		EmailFrom:            getEnv("EMAIL_FROM", "Tibeb <hello@tibeb.app>"),
+		EmailFrom:            getEnv("EMAIL_FROM", "Tibeb <tibeb.notify@gmail.com>"),
 		CookieSecure:         cookieSecure,
 		CookieSameSite:       cookieSameSite,
 		UploadDir:            getEnv("UPLOAD_DIR", "./uploads"),

@@ -202,10 +202,10 @@ const SECTIONS: LegalSection[] = [
           request access to, correction of, export of, or permanent deletion of your personal data
           by emailing{" "}
           <a
-            href="mailto:hello@tibeb.app"
+            href="mailto:tibeb.notify@gmail.com"
             className="text-[#B55029] font-semibold underline underline-offset-4"
           >
-            hello@tibeb.app
+            tibeb.notify@gmail.com
           </a>
           . Please note that certain financial transaction and payout records may be retained as
           required for accounting, tax, or fraud-prevention obligations.
@@ -222,10 +222,10 @@ const SECTIONS: LegalSection[] = [
         jurisdiction), and we do not knowingly collect personal information from children. If you
         believe a child has provided us personal information, please contact{" "}
         <a
-          href="mailto:hello@tibeb.app"
+          href="mailto:tibeb.notify@gmail.com"
           className="text-[#B55029] font-semibold underline underline-offset-4"
         >
-          hello@tibeb.app
+          tibeb.notify@gmail.com
         </a>{" "}
         and we will promptly delete it.
       </p>
@@ -256,10 +256,10 @@ const SECTIONS: LegalSection[] = [
       <p>
         For privacy questions, data export requests, or account deletion requests, email{" "}
         <a
-          href="mailto:hello@tibeb.app"
+          href="mailto:tibeb.notify@gmail.com"
           className="text-[#B55029] font-semibold underline underline-offset-4"
         >
-          hello@tibeb.app
+          tibeb.notify@gmail.com
         </a>
         .
       </p>

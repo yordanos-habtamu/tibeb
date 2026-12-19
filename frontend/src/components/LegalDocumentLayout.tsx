@@ -116,10 +116,10 @@ export function LegalDocumentLayout({
                 <p>
                   Email{" "}
                   <a
-                    href="mailto:hello@tibeb.app"
+                    href="mailto:tibeb.notify@gmail.com"
                     className="font-semibold text-[#B55029] underline underline-offset-4"
                   >
-                    hello@tibeb.app
+                    tibeb.notify@gmail.com
                   </a>
                 </p>
               </div>

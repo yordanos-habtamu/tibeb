@@ -48,10 +48,10 @@ const SECTIONS: LegalSection[] = [
           You are responsible for all activity occurring under your account. You can review and
           revoke active sessions at any time from your account settings. Notify us promptly at{" "}
           <a
-            href="mailto:hello@tibeb.app"
+            href="mailto:tibeb.notify@gmail.com"
             className="text-[#B55029] font-semibold underline underline-offset-4"
           >
-            hello@tibeb.app
+            tibeb.notify@gmail.com
           </a>{" "}
           if you suspect unauthorized access.
         </p>
@@ -112,10 +112,10 @@ const SECTIONS: LegalSection[] = [
             billing errors, duplicate charges, or unauthorized transactions can be requested by
             contacting{" "}
             <a
-              href="mailto:hello@tibeb.app"
+              href="mailto:tibeb.notify@gmail.com"
               className="text-[#B55029] font-semibold underline underline-offset-4"
             >
-              hello@tibeb.app
+              tibeb.notify@gmail.com
             </a>
             .
           </li>
@@ -180,10 +180,10 @@ const SECTIONS: LegalSection[] = [
           We respect the intellectual property rights of creators. If you believe content on Tibeb
           infringes your copyright or trademark, please email{" "}
           <a
-            href="mailto:hello@tibeb.app"
+            href="mailto:tibeb.notify@gmail.com"
             className="text-[#B55029] font-semibold underline underline-offset-4"
           >
-            hello@tibeb.app
+            tibeb.notify@gmail.com
           </a>{" "}
           with: (a) identification of the copyrighted work, (b) the exact URL of the allegedly
           infringing content on Tibeb, (c) your contact information, and (d) a good-faith statement
@@ -240,10 +240,10 @@ const SECTIONS: LegalSection[] = [
       <p>
         Questions about these Terms, billing, or community guidelines? Reach us at{" "}
         <a
-          href="mailto:hello@tibeb.app"
+          href="mailto:tibeb.notify@gmail.com"
           className="text-[#B55029] font-semibold underline underline-offset-4"
         >
-          hello@tibeb.app
+          tibeb.notify@gmail.com
         </a>
         .
       </p>
